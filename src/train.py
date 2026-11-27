@@ -35,7 +35,7 @@ def main():
     ap.add_argument("--imgsz", type=int, default=640)
     ap.add_argument("--batch", type=int, default=8)
     ap.add_argument("--epochs", type=int, default=100)
-    ap.add_argument("--patience", type=int, default=30)
+    ap.add_argument("--patience", type=int, default=20)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--max-det", type=int, default=1500)
