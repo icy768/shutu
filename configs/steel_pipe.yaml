@@ -1,0 +1,9 @@
+# 由 src/prepare_data.py 生成。单材料与 A 套训练时加 single_cls=True；B 套按材料分类
+path: D:/shutu/data/yolo
+train: lists/steel_pipe_train.txt
+val: lists/steel_pipe_val.txt
+test: lists/steel_pipe_test.txt
+names:
+  0: rebar
+  1: steel_pipe
+  2: square_tube
