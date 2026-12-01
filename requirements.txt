@@ -1,0 +1,11 @@
+# 已验证环境：conda env "pytorch_env"，Python 3.11，RTX 4050 Laptop 6 GB，驱动 566.26
+# PyTorch 要按 CUDA 版本从官方源装：
+#   pip install torch==2.13.0 torchvision==0.28.0 --index-url https://download.pytorch.org/whl/cu126
+# 然后：
+#   pip install -r requirements.txt
+ultralytics==8.4.220
+opencv-python==5.1.0.95
+numpy==2.4.4
+pandas==3.0.5
+matplotlib==3.11.1
+requests
