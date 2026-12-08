@@ -5,3 +5,4 @@ outputs/
 *.cache
 __pycache__/
 *.zip
+logs/

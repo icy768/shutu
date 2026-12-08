@@ -51,9 +51,10 @@ def run_predict(model, imgs, args):
     for k, img in enumerate(imgs):
         t0 = time.perf_counter()
         r = model.predict(img, imgsz=args.imgsz, conf=args.conf_floor, iou=args.iou,
-                          max_det=args.max_det, verbose=False, half=args.half)[0]
+                          max_det=args.max_det, verbose=False)[0]
         times.append((time.perf_counter() - t0) * 1000)
-        confs.append(r.boxes.conf.cpu().numpy() if r.boxes is not None else np.zeros(0))
+        # NMS 输出按置信度降序，存下来就能离线模拟任意 conf 阈值和 max_det 截断
+        confs.append(np.sort(r.boxes.conf.cpu().numpy())[::-1] if r.boxes is not None else np.zeros(0))
         if (k + 1) % 50 == 0:
             print(f"  {k + 1}/{len(imgs)}")
     return confs, np.array(times)
@@ -74,8 +75,48 @@ def count_metrics(pred, gt):
     }
 
 
-def counts_at(confs, t):
-    return np.array([(c >= t).sum() for c in confs])
+def counts_at(confs, t, cap=None):
+    """置信度 >= t 的框数；cap 模拟 max_det 截断（NMS 后按置信度取前 cap 个）。"""
+    n = np.array([(c >= t).sum() for c in confs])
+    return np.minimum(n, cap) if cap else n
+
+
+BINS = [(1, 100), (101, 300), (301, 10**6)]
+
+
+def by_bins(pred, gt):
+    out = {}
+    for lo, hi in BINS:
+        m = (gt >= lo) & (gt <= hi)
+        key = f"{lo}-{hi}" if hi < 10**6 else f">{lo - 1}"
+        out[key] = {"n": int(m.sum()), "MAE": float(np.mean(np.abs(pred[m] - gt[m]))) if m.any() else None}
+    return out
+
+
+def write_md(out, path):
+    L = [f"# 计数评测：{out['name']}", "", f"- 权重：`{out['weights']}`", f"- 数据：`{out['data']}`，imgsz {out['imgsz']}，"
+         f"NMS IoU {out['iou']}，收集 max_det {out['max_det']}", ""]
+    if "val_mAP50" in out:
+        L += ["## 检测指标", "", "| 划分 | mAP50 | mAP50-95 |", "| --- | --- | --- |"]
+        for sp in ("val", "test"):
+            L.append(f"| {sp} | {out[sp + '_mAP50']:.3f} | {out[sp + '_mAP50_95']:.3f} |")
+        if out.get("test_AP50_by_class"):
+            L += ["", "测试集各类 AP50：" + "，".join(f"{k} {v:.3f}" for k, v in out["test_AP50_by_class"].items())]
+        L.append("")
+    L += ["## 推理设置逐项消融（测试集计数）", "", "每行只比上一行多改一项。阈值只在验证集上选。", "",
+          "| 设置 | conf | max_det | MAE | RMSE | 相对误差 | ±2% 内占比 | " +
+          " | ".join(f"MAE(GT {k})" for k in out["ablation"][0]["bins"]) + " |",
+          "| --- " * (7 + len(out["ablation"][0]["bins"])) + "|"]
+    for r in out["ablation"]:
+        m = r["metrics"]
+        L.append(f"| {r['setting']} | {r['conf']} | {r['max_det']} | {m['MAE']:.2f} | {m['RMSE']:.2f} | "
+                 f"{m['rel_err'] * 100:.1f}% | {m['within_2pct'] * 100:.1f}% | " +
+                 " | ".join("-" if b["MAE"] is None else f"{b['MAE']:.2f} (n={b['n']})" for b in r["bins"].values()) + " |")
+    L += ["", "## 分材料（最终设置）", "", "| 材料 | 图数 | MAE | RMSE | 相对误差 | ±2% 内占比 |", "| --- | --- | --- | --- | --- | --- |"]
+    for k, m in out["test_count_by_material"].items():
+        L.append(f"| {k} | {m['n']} | {m['MAE']:.2f} | {m['RMSE']:.2f} | {m['rel_err'] * 100:.1f}% | {m['within_2pct'] * 100:.1f}% |")
+    L += ["", f"端到端速度（batch 1，含读图）：{out['fps_end2end']:.1f} FPS", ""]
+    Path(path).write_text(chr(10).join(L), encoding="utf-8")
 
 
 def main():
@@ -85,10 +126,9 @@ def main():
     ap.add_argument("--name", required=True, help="结果保存到 outputs/eval/<name>.json")
     ap.add_argument("--imgsz", type=int, default=640)
     ap.add_argument("--iou", type=float, default=0.7, help="NMS IoU 阈值")
-    ap.add_argument("--max-det", type=int, default=2000)
+    ap.add_argument("--max-det", type=int, default=5000, help="收集用，必须大于单图最大目标数 1391")
     ap.add_argument("--conf-floor", type=float, default=0.05)
     ap.add_argument("--single-cls", action="store_true", help="模型按单类训练时打开")
-    ap.add_argument("--half", action="store_true")
     ap.add_argument("--skip-map", action="store_true")
     args = ap.parse_args()
 
@@ -98,19 +138,21 @@ def main():
     test_imgs = read_list(base / cfg["test"])
 
     model = YOLO(args.weights)
-    out = {"weights": args.weights, "data": args.data, "imgsz": args.imgsz, "iou": args.iou,
+    out = {"name": args.name, "weights": args.weights, "data": args.data, "imgsz": args.imgsz, "iou": args.iou,
            "max_det": args.max_det}
 
     if not args.skip_map:
         for split in ("val", "test"):
             m = model.val(data=args.data, split=split, imgsz=args.imgsz, max_det=args.max_det,
-                          single_cls=args.single_cls, batch=4, plots=False, verbose=False,
+                          single_cls=args.single_cls, batch=4, workers=0, plots=False, verbose=False,  # workers>0 在本机会撑爆提交内存
                           project=str(ROOT / "runs" / "val"), name=f"{args.name}_{split}", exist_ok=True)
             out[f"{split}_mAP50"] = float(m.box.map50)
             out[f"{split}_mAP50_95"] = float(m.box.map)
+            if not args.single_cls:
+                out[f"{split}_AP50_by_class"] = {m.names[c]: float(a) for c, a in zip(m.box.ap_class_index, m.box.ap50)}
 
     # 预热
-    model.predict(val_imgs[0], imgsz=args.imgsz, verbose=False, half=args.half)
+    model.predict(val_imgs[0], imgsz=args.imgsz, verbose=False)
 
     print("predict val ...")
     vconf, _ = run_predict(model, val_imgs, args)
@@ -130,6 +172,13 @@ def main():
     out["fps_end2end"] = float(1000 / np.median(ttimes))
     out["test_max_gt"] = int(tgt.max())
     out["test_max_pred"] = int(tpred.max())
+    # 推理设置逐项消融：MACO 原设置 -> 调大 max_det -> 验证集选阈值
+    rows = [("MACO 设置", 0.25, 300), ("调大 max_det", 0.25, args.max_det), ("验证集选阈值", best_t, args.max_det)]
+    out["ablation"] = []
+    for name, t, cap in rows:
+        p = counts_at(tconf, t, cap)
+        out["ablation"].append({"setting": name, "conf": t, "max_det": cap, "metrics": count_metrics(p, tgt),
+                                "bins": by_bins(p, tgt)})
 
     # 分材料
     mats = np.array([material_of(i) for i in test_imgs])
@@ -148,6 +197,7 @@ def main():
     dst = ROOT / "outputs" / "eval" / f"{args.name}.json"
     dst.parent.mkdir(parents=True, exist_ok=True)
     dst.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    write_md(out, dst.with_suffix(".md"))
     summary = {k: v for k, v in out.items() if k not in ("per_image", "val_threshold_curve")}
     print(json.dumps(summary, ensure_ascii=False, indent=1))
     print("saved ->", dst)

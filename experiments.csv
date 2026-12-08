@@ -1,0 +1,3 @@
+﻿date,name,git_commit,label_set,data,model,optimizer,imgsz,batch,epochs,seed,val_mAP50,val_mAP50_95,best_epoch,train_hours,peak_vram_GB,test_MAE,notes
+2026-12-08,smoke_n640,d89ce2c,B(per-material),joint.yaml,yolo11n,Adam lr0=0.0001,640,8,2,0,0.0854,0.0444,2,0.03,5.52,,smoke test
+2026-12-08,exp1_n640,d89ce2c,B(per-material),joint.yaml,yolo11n,Adam lr0=0.0001,640,4,99,0,0.96,0.6988,69,,,11.55,实验一 MACO 超参复现；三类联合；batch 4（batch 8 显存不足 OOM，见 runs/exp1_n640_b8_oom）；数据长边预缩 1280；workers=0

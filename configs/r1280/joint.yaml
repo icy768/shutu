@@ -1,0 +1,10 @@
+# 长边预缩到 1280 的副本，由 tools/resize_dataset.py 生成
+# 由 src/prepare_data.py 生成。单材料与 A 套训练时加 single_cls=True；B 套按材料分类
+path: D:/shutu/data/yolo_r1280
+train: lists/joint_train.txt
+val: lists/joint_val.txt
+test: lists/joint_test.txt
+names:
+  0: rebar
+  1: steel_pipe
+  2: square_tube
