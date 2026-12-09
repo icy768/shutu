@@ -112,6 +112,24 @@ def write_md(out, path):
         L.append(f"| {r['setting']} | {r['conf']} | {r['max_det']} | {m['MAE']:.2f} | {m['RMSE']:.2f} | "
                  f"{m['rel_err'] * 100:.1f}% | {m['within_2pct'] * 100:.1f}% | " +
                  " | ".join("-" if b["MAE"] is None else f"{b['MAE']:.2f} (n={b['n']})" for b in r["bins"].values()) + " |")
+    L += ["", "† MACO 原文没写 max_det，300 是假设（Ultralytics 8.4.220 验证默认 300、预测默认 1000）。"
+          "各行计数由同一次推理（收集 max_det " + str(out["max_det"]) + "）的按置信度排序结果离线截断得到，"
+          "与直接设该 max_det 推理等价（NMS 输出按置信度降序取前 max_det 个）。"]
+    o = out.get("outlier")
+    if o:
+        L += ["", "## 离群图对 RMSE 的影响", "",
+              f"最差一张（按最终设置的绝对误差）：`{o['img']}`，材料 {o['material']}，真值 {o['gt']}，"
+              f"最终设置预测 {o['pred']}（误差 {o['pred'] - o['gt']:+d}）。去掉它后各行指标（n={o['n_without']}）：", "",
+              "| 设置 | 该图预测 | MAE 保留 | MAE 去掉 | RMSE 保留 | RMSE 去掉 |", "| --- | --- | --- | --- | --- | --- |"]
+        for r in o["rows"]:
+            L.append(f"| {r['setting']} | {r['pred']} | {r['MAE_all']:.2f} | {r['MAE_without']:.2f} | "
+                     f"{r['RMSE_all']:.2f} | {r['RMSE_without']:.2f} |")
+        m = o["material_final"]
+        L += ["", f"最终设置下 {o['material']}：MAE {m['MAE_all']:.2f} → {m['MAE_without']:.2f}，"
+              f"RMSE {m['RMSE_all']:.2f} → {m['RMSE_without']:.2f}。", "",
+              "最终设置下误差最大的 8 张：", "", "| 图 | 真值 | 预测 | 误差 |", "| --- | --- | --- | --- |"]
+        for r in o["worst"]:
+            L.append(f"| {r['img']} | {r['gt']} | {r['pred']} | {r['pred'] - r['gt']:+d} |")
     L += ["", "## 分材料（最终设置）", "", "| 材料 | 图数 | MAE | RMSE | 相对误差 | ±2% 内占比 |", "| --- | --- | --- | --- | --- | --- |"]
     for k, m in out["test_count_by_material"].items():
         L.append(f"| {k} | {m['n']} | {m['MAE']:.2f} | {m['RMSE']:.2f} | {m['rel_err'] * 100:.1f}% | {m['within_2pct'] * 100:.1f}% |")
@@ -130,6 +148,8 @@ def main():
     ap.add_argument("--conf-floor", type=float, default=0.05)
     ap.add_argument("--single-cls", action="store_true", help="模型按单类训练时打开")
     ap.add_argument("--skip-map", action="store_true")
+    ap.add_argument("--reuse", action="store_true",
+                    help="复用 outputs/eval/<name>_confs.npz 的置信度和旧 json 的 mAP，不再推理，只重算表格")
     args = ap.parse_args()
 
     cfg = YAML.load(args.data)
@@ -137,11 +157,17 @@ def main():
     val_imgs = read_list(base / cfg["val"])
     test_imgs = read_list(base / cfg["test"])
 
-    model = YOLO(args.weights)
+    dst = ROOT / "outputs" / "eval" / f"{args.name}.json"
+    cache = dst.with_name(f"{args.name}_confs.npz")
+    reuse = args.reuse and cache.exists()
+    model = None if reuse else YOLO(args.weights)
     out = {"name": args.name, "weights": args.weights, "data": args.data, "imgsz": args.imgsz, "iou": args.iou,
            "max_det": args.max_det}
 
-    if not args.skip_map:
+    if reuse and dst.exists():
+        old = json.loads(dst.read_text(encoding="utf-8"))
+        out.update({k: v for k, v in old.items() if "mAP" in k or "AP50_by_class" in k})
+    elif not args.skip_map:
         for split in ("val", "test"):
             m = model.val(data=args.data, split=split, imgsz=args.imgsz, max_det=args.max_det,
                           single_cls=args.single_cls, batch=4, workers=0, plots=False, verbose=False,  # workers>0 在本机会撑爆提交内存
@@ -151,13 +177,20 @@ def main():
             if not args.single_cls:
                 out[f"{split}_AP50_by_class"] = {m.names[c]: float(a) for c, a in zip(m.box.ap_class_index, m.box.ap50)}
 
-    # 预热
-    model.predict(val_imgs[0], imgsz=args.imgsz, verbose=False)
-
-    print("predict val ...")
-    vconf, _ = run_predict(model, val_imgs, args)
-    print("predict test ...")
-    tconf, ttimes = run_predict(model, test_imgs, args)
+    if reuse:
+        z = np.load(cache, allow_pickle=True)
+        assert list(z["val_imgs"]) == val_imgs and list(z["test_imgs"]) == test_imgs, "缓存与当前列表不一致"
+        vconf, tconf, ttimes = list(z["vconf"]), list(z["tconf"]), z["ttimes"]
+        print("reused", cache)
+    else:
+        model.predict(val_imgs[0], imgsz=args.imgsz, verbose=False)  # 预热
+        print("predict val ...")
+        vconf, _ = run_predict(model, val_imgs, args)
+        print("predict test ...")
+        tconf, ttimes = run_predict(model, test_imgs, args)
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        np.savez_compressed(cache, vconf=np.array(vconf, dtype=object), tconf=np.array(tconf, dtype=object),
+                            ttimes=ttimes, val_imgs=np.array(val_imgs), test_imgs=np.array(test_imgs))
     vgt = np.array([gt_count(i) for i in val_imgs])
     tgt = np.array([gt_count(i) for i in test_imgs])
 
@@ -173,15 +206,34 @@ def main():
     out["test_max_gt"] = int(tgt.max())
     out["test_max_pred"] = int(tpred.max())
     # 推理设置逐项消融：MACO 原设置 -> 调大 max_det -> 验证集选阈值
-    rows = [("MACO 设置", 0.25, 300), ("调大 max_det", 0.25, args.max_det), ("验证集选阈值", best_t, args.max_det)]
+    rows = [("MACO 设置（max_det 300†）", 0.25, 300), ("max_det 1000（预测默认）", 0.25, 1000),
+            ("调大 max_det", 0.25, args.max_det), ("验证集选阈值", best_t, args.max_det)]
     out["ablation"] = []
     for name, t, cap in rows:
         p = counts_at(tconf, t, cap)
         out["ablation"].append({"setting": name, "conf": t, "max_det": cap, "metrics": count_metrics(p, tgt),
                                 "bins": by_bins(p, tgt)})
 
-    # 分材料
+    # 离群图：按最终设置的绝对误差取最差一张，看它对每一行 MAE/RMSE 的影响
     mats = np.array([material_of(i) for i in test_imgs])
+    w = int(np.argmax(np.abs(tpred - tgt)))
+    keep = np.arange(len(tgt)) != w
+    rmse = lambda e: float(np.sqrt(np.mean(np.asarray(e, float) ** 2)))
+    orows = []
+    for name, t, cap in rows:
+        e = counts_at(tconf, t, cap) - tgt
+        orows.append({"setting": name, "pred": int(e[w] + tgt[w]), "MAE_all": float(np.mean(np.abs(e))),
+                      "MAE_without": float(np.mean(np.abs(e[keep]))), "RMSE_all": rmse(e), "RMSE_without": rmse(e[keep])})
+    em = (tpred - tgt)[mats == mats[w]]
+    emk = (tpred - tgt)[(mats == mats[w]) & keep]
+    order = np.argsort(-np.abs(tpred - tgt))[:8]
+    out["outlier"] = {"img": Path(test_imgs[w]).name, "material": str(mats[w]), "gt": int(tgt[w]), "pred": int(tpred[w]),
+                      "n_without": int(keep.sum()), "rows": orows,
+                      "material_final": {"MAE_all": float(np.mean(np.abs(em))), "MAE_without": float(np.mean(np.abs(emk))),
+                                         "RMSE_all": rmse(em), "RMSE_without": rmse(emk)},
+                      "worst": [{"img": Path(test_imgs[k]).name, "gt": int(tgt[k]), "pred": int(tpred[k])} for k in order]}
+
+    # 分材料
     out["test_count_by_material"] = {m: count_metrics(tpred[mats == m], tgt[mats == m])
                                      for m in sorted(set(mats))}
     # 逐图结果，便于画散点图、找失败案例
@@ -194,7 +246,6 @@ def main():
     if out["test_max_pred"] >= args.max_det:
         print(f"!! 警告：有图预测框数达到 max_det={args.max_det}，计数被截断，请调大 --max-det")
 
-    dst = ROOT / "outputs" / "eval" / f"{args.name}.json"
     dst.parent.mkdir(parents=True, exist_ok=True)
     dst.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     write_md(out, dst.with_suffix(".md"))
