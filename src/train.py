@@ -26,10 +26,21 @@ def git_commit():
         return "nogit"
 
 
+def transferable(model, pt):
+    """yaml 搭的模型能从 pt 里迁移多少项（与 Ultralytics 的 "Transferred X/Y items" 同口径）。"""
+    from ultralytics.nn.tasks import load_checkpoint
+    from ultralytics.utils.torch_utils import intersect_dicts
+    w, _ = load_checkpoint(pt)
+    sd = model.model.state_dict()
+    return len(intersect_dicts(w.float().state_dict(), sd)), len(sd)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", required=True)
     ap.add_argument("--model", default="s", help="n / s，或某个 .pt / .yaml 路径")
+    ap.add_argument("--pretrained", default=None,
+                    help="--model 是 .yaml 时必须给：用哪个 .pt 初始化（如 weights/yolo11s.pt），或写 none 表示从头训")
     ap.add_argument("--name", required=True)
     ap.add_argument("--single-cls", action="store_true", help="单材料模型、A 套联合模型打开")
     ap.add_argument("--imgsz", type=int, default=640)
@@ -57,6 +68,17 @@ def main():
         model.train(resume=True)
     else:
         model = YOLO(str(weights))
+        if str(weights).endswith(".yaml"):
+            # 只给 yaml 时 Ultralytics 默认从头训，会同时改了"结构"和"有没有预训练"两样东西
+            if a.pretrained is None:
+                raise SystemExit("--model 是 .yaml，请用 --pretrained 指定初始化权重（或 --pretrained none）")
+            if a.pretrained.lower() != "none":
+                n, total = transferable(model, a.pretrained)
+                model.load(a.pretrained)
+                a.notes = f"{a.notes}；{Path(a.pretrained).name} 初始化，迁移 {n}/{total} 项".lstrip("；")
+                print(f"pretrained {a.pretrained}: {n}/{total} items transferable")
+            else:
+                a.notes = f"{a.notes}；从头训练".lstrip("；")
         torch.cuda.reset_peak_memory_stats()
         t0 = datetime.datetime.now()
         model.train(
@@ -67,6 +89,12 @@ def main():
             weight_decay=a.weight_decay, fraction=a.fraction,
         )
         hours = (datetime.datetime.now() - t0).total_seconds() / 3600
+        # 第一轮显存不够时 Ultralytics 会自动把 batch 减半重试（日志 "Reducing to batch="），记实际值
+        real = model.trainer.batch_size
+        if real != a.batch:
+            print(f"!! batch 被自动从 {a.batch} 降到 {real}")
+            a.notes = f"{a.notes}；显存不足，batch 自动 {a.batch}->{real}".lstrip("；")
+            a.batch = real
 
     # 从 results.csv 取验证集最好的一轮
     res = list(csv.DictReader(open(run_dir / "results.csv", encoding="utf-8")))

@@ -15,6 +15,7 @@ echo "MemAvailable ${avail} GB -> cache=$CACHE"
 EXPS=(
   "exp1_s640  s 640  8 服务器复现：YOLO11s、batch 8（与 MACO 完全一致）"
   "exp2_s1280 s 1280 8 只改分辨率 640->1280"
+  "exp3_s640p2 configs/models/yolo11s-p2.yaml 640 8 相对s640只加P2检测头"
 )
 
 for e in "${EXPS[@]}"; do
@@ -23,8 +24,9 @@ for e in "${EXPS[@]}"; do
   echo "== $NAME  $(date)"
   if ! grep -q ",$NAME," experiments.csv 2>/dev/null; then  # train.py 训练完才写这一行
     R=""; [ -f "runs/$NAME/weights/last.pt" ] && R="--resume"
+    P=""; [[ "$M" == *.yaml ]] && P="--pretrained weights/yolo11s.pt"  # yaml 默认从头训，必须显式加载预训练
     python src/train.py --data $CFG --model $M --name $NAME --imgsz $IMGSZ --batch $B --workers 8 \
-      --cache $CACHE $R --notes "$NOTE" >> logs/$NAME.log 2>&1 || { echo "!! $NAME 训练失败，看 logs/$NAME.log"; exit 1; }
+      --cache $CACHE $R $P --notes "$NOTE" >> logs/$NAME.log 2>&1 || { echo "!! $NAME 训练失败，看 logs/$NAME.log"; exit 1; }
   fi
   python src/evaluate.py --weights runs/$NAME/weights/best.pt --data $CFG --imgsz $IMGSZ \
     --name ${NAME}_base >> logs/eval_$NAME.log 2>&1 || { echo "!! $NAME 评测失败，看 logs/eval_$NAME.log"; exit 1; }

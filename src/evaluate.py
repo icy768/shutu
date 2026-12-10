@@ -133,7 +133,12 @@ def write_md(out, path):
     L += ["", "## 分材料（最终设置）", "", "| 材料 | 图数 | MAE | RMSE | 相对误差 | ±2% 内占比 |", "| --- | --- | --- | --- | --- | --- |"]
     for k, m in out["test_count_by_material"].items():
         L.append(f"| {k} | {m['n']} | {m['MAE']:.2f} | {m['RMSE']:.2f} | {m['rel_err'] * 100:.1f}% | {m['within_2pct'] * 100:.1f}% |")
-    L += ["", f"端到端速度（batch 1，含读图）：{out['fps_end2end']:.1f} FPS", ""]
+    L += ["", f"端到端速度（batch 1，含读图）：{out['fps_end2end']:.1f} FPS"]
+    if "GFLOPs" in out:
+        L.append(f"计算量：{out['params_M']:.2f} M 参数，{out['GFLOPs']:.1f} GFLOPs（输入 {out['imgsz']}）")
+    if "max_raw_boxes" in out:
+        L.append(f"单图最多收集 {out['max_raw_boxes']} 个框（conf ≥ {out.get('conf_floor', 0.05)}，max_det {out['max_det']}）")
+    L.append("")
     Path(path).write_text(chr(10).join(L), encoding="utf-8")
 
 
@@ -162,8 +167,13 @@ def main():
     reuse = args.reuse and cache.exists()
     model = None if reuse else YOLO(args.weights)
     out = {"name": args.name, "weights": args.weights, "data": args.data, "imgsz": args.imgsz, "iou": args.iou,
-           "max_det": args.max_det}
+           "max_det": args.max_det, "conf_floor": args.conf_floor}
 
+    # 计算量：GFLOPs 按评测分辨率算（Ultralytics 按步长输入测再按面积放大）；--reuse 时也只是加载权重，很快
+    from ultralytics.utils.torch_utils import get_flops
+    fm = (model or YOLO(args.weights)).model
+    out["params_M"] = sum(x.numel() for x in fm.parameters()) / 1e6
+    out["GFLOPs"] = float(get_flops(fm, args.imgsz))
     if reuse and dst.exists():
         old = json.loads(dst.read_text(encoding="utf-8"))
         out.update({k: v for k, v in old.items() if "mAP" in k or "AP50_by_class" in k})
@@ -205,6 +215,7 @@ def main():
     out["fps_end2end"] = float(1000 / np.median(ttimes))
     out["test_max_gt"] = int(tgt.max())
     out["test_max_pred"] = int(tpred.max())
+    out["max_raw_boxes"] = int(max(len(c) for c in vconf + tconf))  # conf-floor 下收集到的最多框数
     # 推理设置逐项消融：MACO 原设置 -> 调大 max_det -> 验证集选阈值
     rows = [("MACO 设置（max_det 300†）", 0.25, 300), ("max_det 1000（预测默认）", 0.25, 1000),
             ("调大 max_det", 0.25, args.max_det), ("验证集选阈值", best_t, args.max_det)]
@@ -243,8 +254,9 @@ def main():
 
     if best_t <= grid[0] or best_t >= grid[-1]:
         print(f"!! 警告：选出的阈值 {best_t} 落在扫描范围边界，可能需要调 --conf-floor")
-    if out["test_max_pred"] >= args.max_det:
-        print(f"!! 警告：有图预测框数达到 max_det={args.max_det}，计数被截断，请调大 --max-det")
+    if out["max_raw_boxes"] >= args.max_det:
+        print(f"!! 警告：有图在 conf {args.conf_floor} 下框数达到 max_det={args.max_det}，低阈值的计数被截断，请调大 --max-det")
+    print(f"单图最多收集 {out['max_raw_boxes']} 个框（max_det {args.max_det}）")
 
     dst.parent.mkdir(parents=True, exist_ok=True)
     dst.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
