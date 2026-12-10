@@ -22,8 +22,9 @@ FIELDS = ["date", "name", "git_commit", "label_set", "data", "model", "optimizer
 def git_commit():
     try:
         return subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, text=True).strip()
-    except Exception:
-        return "nogit"
+    except Exception:  # 服务器上是 git archive 解出来的，没有 .git；版本号记在 PACKED_FROM.txt
+        f = ROOT / "PACKED_FROM.txt"
+        return f.read_text().split()[-1] + "(pack)" if f.exists() else "nogit"
 
 
 def transferable(model, pt):
