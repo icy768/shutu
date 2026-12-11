@@ -4,6 +4,7 @@
 每个 dataloader 子进程，6 GB 显存笔记本的提交内存会被撑爆。训练分辨率 640/1280 都不超过 1280，所以先缩一次。
 
 python tools/resize_dataset.py            # -> data/yolo_r1280 + configs/r1280/*.yaml
+python tools/resize_dataset.py --long 2048 --splits val test   # 实验四：只缩验证/测试集，供 1600/2048 推理
 """
 import argparse
 import shutil
@@ -41,6 +42,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--long", type=int, default=1280)
     ap.add_argument("--procs", type=int, default=6)
+    ap.add_argument("--splits", nargs="+", help="只处理这些划分的列表（如 val test），默认全部")
     a = ap.parse_args()
     dst_root = ROOT / "data" / f"yolo_r{a.long}"
     old, new = SRC.as_posix(), dst_root.as_posix()
@@ -48,6 +50,8 @@ def main():
     jobs = []
     (dst_root / "lists").mkdir(parents=True, exist_ok=True)
     for lst in sorted((SRC / "lists").glob("*.txt")):
+        if a.splits and lst.stem.rsplit("_", 1)[1] not in a.splits:
+            continue
         lines = [l.strip() for l in lst.read_text(encoding="utf-8").splitlines() if l.strip()]
         (dst_root / "lists" / lst.name).write_text("\n".join(l.replace(old, new) for l in lines) + "\n", encoding="utf-8")
         jobs += [(l, l.replace(old, new), a.long) for l in lines]
