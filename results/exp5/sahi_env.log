@@ -1,0 +1,6 @@
+Sat Dec 12 01:17:26 AM CST 2026
+NVIDIA GeForce RTX 3090, 535.161.08, 24576 MiB
+python 3.11.10 torch 2.9.1+cu128 cuda 12.8 cudnn 91002 torchvision 0.24.1+cu128 ultralytics 8.4.220 cv2 4.10.0
+lists -> /hy-tmp/shutu/data/yolo_r2048/lists, configs -> configs/server2048; missing images: 0
+NVIDIA GeForce RTX 3090
+== exp5_s640_i640  Sat Dec 12 01:17:31 AM CST 2026
