@@ -3,3 +3,4 @@
 2026-12-08,exp1_n640,d89ce2c,B(per-material),joint.yaml,yolo11n,Adam lr0=0.0001,640,4,99,0,0.96,0.6988,69,,,11.55,实验一 MACO 超参复现；三类联合；batch 4（batch 8 显存不足 OOM，见 runs/exp1_n640_b8_oom）；数据长边预缩 1280；workers=0
 2026-12-09,exp1_s640,6c7d6db,B(per-material),joint.yaml,yolo11s,Adam lr0=0.0001,640,8,96,0,0.9748,0.7343,66,0.78,10.02,8.53,服务器复现：YOLO11s、batch 8（与 MACO 完全一致）；恒源云 RTX 3090
 2026-12-09,exp2_s1280,6c7d6db,B(per-material),joint.yaml,yolo11s,Adam lr0=0.0001,1280,8,100,0,0.9829,0.7596,96,1.35,23.17,5.55,只改分辨率 640->1280；恒源云 RTX 3090
+2026-12-11,exp3_s640p2,bb23436(pack),B(per-material),joint.yaml,yolo11s-p2,Adam lr0=0.0001,640,8,100,0,0.9738,0.7131,86,1.1,23.14,,相对s640只加P2检测头；yolo11s.pt 初始化，迁移 297/593 项
