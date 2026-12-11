@@ -8,6 +8,8 @@
 
 用法：
   python src/evaluate.py --weights runs/rebar_s640/weights/best.pt --data configs/rebar.yaml --name rebar_s640
+  # SAHI 式切片推理（见 src/sahi_slice.py）：mAP 改用自算（与 Ultralytics 同一匹配和 AP 函数）
+  python src/evaluate.py ... --slice 640 --slice-long 2048 --full-imgsz 640
 """
 import argparse
 import json
@@ -15,7 +17,12 @@ import time
 from pathlib import Path
 
 import numpy as np
+import torch
 from ultralytics import YOLO
+from ultralytics.engine.validator import _match_iou
+from ultralytics.utils.metrics import ap_per_class, box_iou
+
+from sahi_slice import plain_predict, sliced_predict
 from ultralytics.utils import YAML
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -46,18 +53,47 @@ def material_of(img):
 
 
 def run_predict(model, imgs, args):
-    """返回每张图的置信度数组列表、每张图耗时(ms)。"""
-    confs, times = [], []
+    """返回每张图的置信度数组列表、每张图耗时(ms)、每张图的框 (xyxy, conf, cls, (h, w))。"""
+    confs, times, preds = [], [], []
     for k, img in enumerate(imgs):
         t0 = time.perf_counter()
-        r = model.predict(img, imgsz=args.imgsz, conf=args.conf_floor, iou=args.iou,
-                          max_det=args.max_det, verbose=False)[0]
+        if args.slice:
+            b, s, c, hw, nt = sliced_predict(model, img, args.slice, args.slice_long, args.overlap, args.full_imgsz,
+                                            args.conf_floor, args.iou, args.max_det, args.merge_ios)
+        else:
+            b, s, c, hw = plain_predict(model, img, args.imgsz, args.conf_floor, args.iou, args.max_det)
+            nt = 1
         times.append((time.perf_counter() - t0) * 1000)
-        # NMS 输出按置信度降序，存下来就能离线模拟任意 conf 阈值和 max_det 截断
-        confs.append(np.sort(r.boxes.conf.cpu().numpy())[::-1] if r.boxes is not None else np.zeros(0))
+        # 按置信度降序存下来，就能离线模拟任意 conf 阈值和 max_det 截断
+        confs.append(s)
+        preds.append((b, s, c, hw, nt))
         if (k + 1) % 50 == 0:
             print(f"  {k + 1}/{len(imgs)}")
-    return confs, np.array(times)
+    return confs, np.array(times), preds
+
+
+def own_map(preds, imgs, names):
+    """自算 mAP：与 Ultralytics DetectionValidator 同一套 IoU 匹配（_match_iou）和 ap_per_class。
+    注意预测只收集到 conf-floor（默认 0.05），Ultralytics val 用 0.001，所以数值会略低，只用于同口径比较。"""
+    iouv = np.linspace(0.5, 0.95, 10)
+    TP, CF, PC, TC = [], [], [], []
+    for (b, s, c, (h, w), _), img in zip(preds, imgs):
+        lp = label_path(img)
+        g = np.array([l.split() for l in lp.read_text().splitlines() if l.strip()], float).reshape(-1, 5) \
+            if lp.exists() else np.zeros((0, 5))
+        gc = g[:, 0].astype(int)
+        gb = np.stack([(g[:, 1] - g[:, 3] / 2) * w, (g[:, 2] - g[:, 4] / 2) * h,
+                       (g[:, 1] + g[:, 3] / 2) * w, (g[:, 2] + g[:, 4] / 2) * h], 1)
+        if len(gb) and len(b):
+            iou = box_iou(torch.as_tensor(gb, dtype=torch.float32), torch.as_tensor(b, dtype=torch.float32)).numpy()
+            tp = _match_iou(iou * (gc[:, None] == c[None, :]), iouv)
+        else:
+            tp = np.zeros((len(b), len(iouv)), bool)
+        TP.append(tp), CF.append(s), PC.append(c), TC.append(gc)
+    r = ap_per_class(np.concatenate(TP), np.concatenate(CF), np.concatenate(PC), np.concatenate(TC))
+    ap, uc = r[5], r[6]
+    return {"mAP50": float(ap[:, 0].mean()), "mAP50_95": float(ap.mean()),
+            "AP50_by_class": {names[int(k)]: float(a) for k, a in zip(uc, ap[:, 0])}}
 
 
 def count_metrics(pred, gt):
@@ -95,7 +131,17 @@ def by_bins(pred, gt):
 
 def write_md(out, path):
     L = [f"# 计数评测：{out['name']}", "", f"- 权重：`{out['weights']}`", f"- 数据：`{out['data']}`，imgsz {out['imgsz']}，"
-         f"NMS IoU {out['iou']}，收集 max_det {out['max_det']}", ""]
+         f"NMS IoU {out['iou']}，收集 max_det {out['max_det']}"]
+    if out.get("slice"):
+        sl = out["slice"]
+        L.append(f"- 切片推理：块 {sl['size']}，先缩放到长边 {sl['long'] or '原图'}，重叠 {sl['overlap']}，"
+                 f"整图预测 {sl['full_imgsz'] or '不加'}，GREEDYNMM IOS {sl['merge_ios']}；平均每图 {out.get('tiles_per_img', 0):.1f} 块")
+    L.append("")
+    if "own_val_mAP50" in out:
+        L += ["## 检测指标（自算，conf ≥ " + str(out["conf_floor"]) + "）", "", "| 划分 | mAP50 | mAP50-95 |", "| --- | --- | --- |"]
+        for sp in ("val", "test"):
+            L.append(f"| {sp} | {out['own_' + sp + '_mAP50']:.3f} | {out['own_' + sp + '_mAP50_95']:.3f} |")
+        L += ["", "测试集各类 AP50（自算）：" + "，".join(f"{k} {v:.3f}" for k, v in out["own_test_AP50_by_class"].items()), ""]
     if "val_mAP50" in out:
         L += ["## 检测指标", "", "| 划分 | mAP50 | mAP50-95 |", "| --- | --- | --- |"]
         for sp in ("val", "test"):
@@ -134,6 +180,8 @@ def write_md(out, path):
     for k, m in out["test_count_by_material"].items():
         L.append(f"| {k} | {m['n']} | {m['MAE']:.2f} | {m['RMSE']:.2f} | {m['rel_err'] * 100:.1f}% | {m['within_2pct'] * 100:.1f}% |")
     L += ["", f"端到端速度（batch 1，含读图）：{out['fps_end2end']:.1f} FPS"]
+    if "peak_mem_GB" in out:
+        L.append(f"推理显存峰值（torch 分配器，预测阶段）：{out['peak_mem_GB']:.2f} GB")
     if "GFLOPs" in out:
         L.append(f"计算量：{out['params_M']:.2f} M 参数，{out['GFLOPs']:.1f} GFLOPs（输入 {out['imgsz']}）")
     if "max_raw_boxes" in out:
@@ -153,6 +201,12 @@ def main():
     ap.add_argument("--conf-floor", type=float, default=0.05)
     ap.add_argument("--single-cls", action="store_true", help="模型按单类训练时打开")
     ap.add_argument("--skip-map", action="store_true")
+    ap.add_argument("--slice", type=int, default=0, help="切片边长，0 = 不切片（整图推理）")
+    ap.add_argument("--slice-long", type=int, default=0, help="切片前把长边缩放到这个值，0 = 不缩放")
+    ap.add_argument("--overlap", type=float, default=0.2)
+    ap.add_argument("--full-imgsz", type=int, default=0, help="切片时再加一次整图推理的分辨率，0 = 不加")
+    ap.add_argument("--merge-ios", type=float, default=0.5, help="跨块合并的 IOS 阈值")
+    ap.add_argument("--own-map", action="store_true", help="整图推理时也自算 mAP（切片时总是自算）")
     ap.add_argument("--reuse", action="store_true",
                     help="复用 outputs/eval/<name>_confs.npz 的置信度和旧 json 的 mAP，不再推理，只重算表格")
     args = ap.parse_args()
@@ -168,12 +222,16 @@ def main():
     model = None if reuse else YOLO(args.weights)
     out = {"name": args.name, "weights": args.weights, "data": args.data, "imgsz": args.imgsz, "iou": args.iou,
            "max_det": args.max_det, "conf_floor": args.conf_floor}
+    if args.slice:
+        out["slice"] = {"size": args.slice, "long": args.slice_long, "overlap": args.overlap,
+                        "full_imgsz": args.full_imgsz, "merge_ios": args.merge_ios}
+        args.skip_map = True  # Ultralytics val 不支持切片，mAP 改为自算
 
     # 计算量：GFLOPs 按评测分辨率算（Ultralytics 按步长输入测再按面积放大）；--reuse 时也只是加载权重，很快
     from ultralytics.utils.torch_utils import get_flops
     fm = (model or YOLO(args.weights)).model
     out["params_M"] = sum(x.numel() for x in fm.parameters()) / 1e6
-    out["GFLOPs"] = float(get_flops(fm, args.imgsz))
+    out["GFLOPs"] = float(get_flops(fm, args.slice or args.imgsz))  # 切片时为单块的 GFLOPs
     if reuse and dst.exists():
         old = json.loads(dst.read_text(encoding="utf-8"))
         out.update({k: v for k, v in old.items() if "mAP" in k or "AP50_by_class" in k})
@@ -193,11 +251,22 @@ def main():
         vconf, tconf, ttimes = list(z["vconf"]), list(z["tconf"]), z["ttimes"]
         print("reused", cache)
     else:
-        model.predict(val_imgs[0], imgsz=args.imgsz, verbose=False)  # 预热
+        model.predict(val_imgs[0], imgsz=args.slice or args.imgsz, verbose=False)  # 预热
+        if torch.cuda.is_available():
+            torch.cuda.reset_peak_memory_stats()
         print("predict val ...")
-        vconf, _ = run_predict(model, val_imgs, args)
+        vconf, _, vpred = run_predict(model, val_imgs, args)
         print("predict test ...")
-        tconf, ttimes = run_predict(model, test_imgs, args)
+        tconf, ttimes, tpred_boxes = run_predict(model, test_imgs, args)
+        if torch.cuda.is_available():
+            out["peak_mem_GB"] = torch.cuda.max_memory_allocated() / 2**30
+        if args.slice:
+            out["tiles_per_img"] = float(np.mean([p[4] for p in vpred + tpred_boxes]))
+        if args.slice or args.own_map:
+            for sp, pr, im in (("val", vpred, val_imgs), ("test", tpred_boxes, test_imgs)):
+                m = own_map(pr, im, model.names)
+                out[f"own_{sp}_mAP50"], out[f"own_{sp}_mAP50_95"] = m["mAP50"], m["mAP50_95"]
+                out[f"own_{sp}_AP50_by_class"] = m["AP50_by_class"]
         cache.parent.mkdir(parents=True, exist_ok=True)
         np.savez_compressed(cache, vconf=np.array(vconf, dtype=object), tconf=np.array(tconf, dtype=object),
                             ttimes=ttimes, val_imgs=np.array(val_imgs), test_imgs=np.array(test_imgs))
