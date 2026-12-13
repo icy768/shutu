@@ -3,6 +3,7 @@
 python src/train.py --data configs/rebar.yaml --model s --name rebar_s640 --single-cls
 python src/train.py --data configs/joint.yaml --model s --name jointA_s640 --single-cls   # A 套：单类
 python src/train.py --data configs/joint.yaml --model s --name jointB_s640                # B 套：按材料分类
+python src/train.py --data configs/joint.yaml --model s --name e2_masked_s640 --samemat-mosaic --masked-cls  # E2
 """
 import argparse
 import csv
@@ -58,9 +59,20 @@ def main():
     ap.add_argument("--weight-decay", type=float, default=1e-4)
     ap.add_argument("--fraction", type=float, default=1.0, help="冒烟测试用，如 0.1")
     ap.add_argument("--cache", default="none", help="ram / disk / none；Windows 上 ram 会复制进每个 worker，撑爆提交内存")
+    ap.add_argument("--samemat-mosaic", action="store_true", help="E2：mosaic 只拼同一材料的图（见 src/masked_cls.py）")
+    ap.add_argument("--masked-cls", action="store_true", help="E2：类别屏蔽损失，每张图只在本材料通道算分类损失")
     ap.add_argument("--notes", default="")
     ap.add_argument("--resume", action="store_true")
     a = ap.parse_args()
+    if a.masked_cls and not a.samemat_mosaic:
+        raise SystemExit("--masked-cls 必须配 --samemat-mosaic：mosaic 拼图的 im_file 只记第一张，混材料时掩码会错")
+    if a.samemat_mosaic or a.masked_cls:
+        from masked_cls import enable_masked_cls, enable_samemat_mosaic
+        enable_samemat_mosaic()
+        if a.masked_cls:
+            enable_masked_cls()
+        tag = "同材料mosaic" + ("+类别屏蔽损失" if a.masked_cls else "")
+        a.notes = f"{a.notes}；{tag}".lstrip("；")
 
     weights = ROOT / "weights" / f"yolo11{a.model}.pt" if a.model in ("n", "s", "m") else Path(a.model)
     run_dir = ROOT / "runs" / a.name

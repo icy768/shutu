@@ -100,3 +100,39 @@ def sliced_predict(model, path, slice_size, slice_long, overlap, full_imgsz, con
     o = np.argsort(-sc, kind="stable")
     b, sc, c = greedy_nmm(b[o], sc[o], c[o], merge_thr)
     return b[:max_det], sc[:max_det], c[:max_det], (h, w), len(tiles)
+
+
+def soft_nms_gaussian(boxes, scores, cls, sigma, floor):
+    """按类别的 Gaussian Soft-NMS（Bodla et al., 2017）。输入是几乎未抑制的框（推理时 NMS IoU 设 0.95）。
+    每次取剩余框里分数最高的保留，其余同类框分数乘 exp(-IoU²/σ)，分数低于 floor 的丢掉。返回按新分数降序。"""
+    if len(boxes) == 0:
+        return boxes, scores, cls
+    dev = "cuda" if torch.cuda.is_available() else "cpu"
+    ob, os_, oc = [], [], []
+    for k in np.unique(cls):
+        idx = np.where(cls == k)[0]
+        b = torch.as_tensor(boxes[idx], device=dev, dtype=torch.float32)
+        s = torch.as_tensor(scores[idx], device=dev, dtype=torch.float32).clone()
+        area = (b[:, 2] - b[:, 0]).clamp(min=0) * (b[:, 3] - b[:, 1]).clamp(min=0)
+        lt = torch.max(b[:, None, :2], b[None, :, :2])
+        rb = torch.min(b[:, None, 2:], b[None, :, 2:])
+        inter = (rb - lt).clamp(min=0).prod(2)
+        decay = torch.exp(-(inter / (area[:, None] + area[None, :] - inter).clamp(min=1e-6)) ** 2 / sigma)
+        del lt, rb, inter
+        alive = torch.ones(len(idx), dtype=torch.bool, device=dev)
+        keep, kept_s = [], []
+        neg = torch.tensor(-1.0, device=dev)
+        for _ in range(len(idx)):
+            i = int(torch.argmax(torch.where(alive, s, neg)))
+            si = float(s[i])
+            if not alive[i] or si < floor:
+                break
+            keep.append(i), kept_s.append(si)
+            alive[i] = False
+            s = torch.where(alive, s * decay[i], s)
+            alive &= s >= floor
+        keep = np.array(keep, int)
+        ob.append(boxes[idx][keep]), os_.append(np.array(kept_s, np.float32)), oc.append(np.full(len(keep), k))
+    b, s, c = np.concatenate(ob), np.concatenate(os_), np.concatenate(oc)
+    o = np.argsort(-s, kind="stable")
+    return b[o], s[o], c[o]
