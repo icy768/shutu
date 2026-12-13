@@ -4,3 +4,9 @@
 2026-12-09,exp1_s640,6c7d6db,B(per-material),joint.yaml,yolo11s,Adam lr0=0.0001,640,8,96,0,0.9748,0.7343,66,0.78,10.02,8.53,服务器复现：YOLO11s、batch 8（与 MACO 完全一致）；恒源云 RTX 3090
 2026-12-09,exp2_s1280,6c7d6db,B(per-material),joint.yaml,yolo11s,Adam lr0=0.0001,1280,8,100,0,0.9829,0.7596,96,1.35,23.17,5.55,只改分辨率 640->1280；恒源云 RTX 3090
 2026-12-11,exp3_s640p2,bb23436(pack),B(per-material),joint.yaml,yolo11s-p2,Adam lr0=0.0001,640,8,100,0,0.9738,0.7131,86,1.1,23.14,,相对s640只加P2检测头；yolo11s.pt 初始化，迁移 297/593 项
+2026-12-14,e1_jointA_s640,d486c4d+iouwait(pack),A(single_cls),joint.yaml,yolo11s,Adam lr0=0.0001,640,8,100,0,0.9732,0.7221,89,0.81,10.06,,E1 A套：三类合并、单类
+2026-12-14,e2_samemat_s640,d486c4d+iouwait(pack),B(per-material),joint.yaml,yolo11s,Adam lr0=0.0001,640,8,100,0,0.9725,0.7332,78,0.79,12.51,,E2 消融：只加同材料 mosaic；同材料mosaic
+2026-12-14,e1_rebar_s640,d486c4d+iouwait(pack),A(single_cls),rebar.yaml,yolo11s,Adam lr0=0.0001,640,8,100,0,0.974,0.7314,90,0.33,6.52,,E1 单材料：rebar
+2026-12-14,e2_masked_s640,d486c4d+iouwait(pack),B(per-material),joint.yaml,yolo11s,Adam lr0=0.0001,640,8,41,0,0.8238,0.6192,11,0.36,12.56,,E2 主实验；同材料mosaic+类别屏蔽损失
+2026-12-14,e1_steel_pipe_s640,d486c4d+iouwait(pack),A(single_cls),steel_pipe.yaml,yolo11s,Adam lr0=0.0001,640,8,97,0,0.9642,0.6974,67,0.3,12.03,,E1 单材料：steel_pipe
+2026-12-14,e1_square_tube_s640,d486c4d+iouwait(pack),A(single_cls),square_tube.yaml,yolo11s,Adam lr0=0.0001,640,8,100,0,0.9862,0.7725,89,0.19,8.66,,E1 单材料：square_tube

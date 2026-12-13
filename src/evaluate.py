@@ -57,10 +57,34 @@ def material_of(img):
     return parts[len(parts) - 1 - parts[::-1].index("images") + 1]
 
 
+OWN_CH = {"k": None}  # --own-channel：当前图的材料类别编号
+
+
+def add_own_channel_hook(model):
+    """推理时把检测头输出里别的材料的类别分数置 0，只留本材料通道（材料由路径确定，与本类计数同一先验）。
+    诊断用：看类别屏蔽损失模型的定位是否还在，问题是否只出在类别判别上。"""
+    head = model.model.model[-1]
+
+    def hook(mod, inp, out):
+        k = OWN_CH["k"]
+        if k is None or mod.training:
+            return out
+        y = out[0] if isinstance(out, tuple) else out
+        keep = torch.zeros(y.shape[1] - 4, dtype=y.dtype, device=y.device)
+        keep[k] = 1
+        y[:, 4:] *= keep.view(1, -1, 1)
+        return out
+
+    head.register_forward_hook(hook)
+
+
 def run_predict(model, imgs, args):
     """返回每张图的置信度数组列表、每张图耗时(ms)、每张图的框 (xyxy, conf, cls, (h, w))。"""
     confs, times, preds = [], [], []
+    inv = {v: k for k, v in model.names.items()}
     for k, img in enumerate(imgs):
+        if args.own_channel:
+            OWN_CH["k"] = inv[material_of(img)]
         t0 = time.perf_counter()
         if args.slice:
             b, s, c, hw, nt = sliced_predict(model, img, args.slice, args.slice_long, args.overlap, args.full_imgsz,
@@ -270,6 +294,8 @@ def main():
                     help="主指标口径：own 只数本材料类别的框，all 数全部框；单类模型强制 all")
     ap.add_argument("--soft-nms", type=float, default=0.0, help="Gaussian Soft-NMS 的 σ，0 = 用普通 NMS")
     ap.add_argument("--soft-max-det", type=int, default=30000, help="Soft-NMS 前 NMS(IoU 0.95) 保留的最多框数")
+    ap.add_argument("--own-channel", action="store_true",
+                    help="诊断：推理时只保留本材料的类别通道（其余通道分数置 0）再做 NMS")
     ap.add_argument("--reuse", action="store_true",
                     help="复用 outputs/eval/<name>_confs.npz 的置信度和旧 json 的 mAP，不再推理，只重算表格")
     args = ap.parse_args()
@@ -283,11 +309,15 @@ def main():
     cache = dst.with_name(f"{args.name}_confs.npz")
     reuse = args.reuse and cache.exists()
     model = None if reuse else YOLO(args.weights)
+    if args.own_channel and model is not None:
+        add_own_channel_hook(model)
     out = {"name": args.name, "weights": args.weights, "data": args.data, "imgsz": args.imgsz, "iou": args.iou,
            "max_det": args.max_det, "conf_floor": args.conf_floor}
     if args.soft_nms:
         out["soft_nms_sigma"] = args.soft_nms
         out["iou"] = 0.95  # Soft-NMS 前的普通 NMS
+    if args.own_channel:
+        out["own_channel"] = True
     if args.slice:
         out["slice"] = {"size": args.slice, "long": args.slice_long, "overlap": args.overlap,
                         "full_imgsz": args.full_imgsz, "merge_ios": args.merge_ios}
