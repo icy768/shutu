@@ -26,7 +26,7 @@ def iou_table(d):
          "| 权重@推理 | 后处理 | 验证 MAE | 验证 RMSE | 阈值 | 测试 MAE | 测试 RMSE | 测试 >300 组 | 全部框测试 MAE |",
          "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
     for w in ("s640_i640", "s1280_i1280"):
-        for tag in ["iou0.5", "iou0.6", "iou0.7", "iou0.8", "soft0.3", "soft0.5", "soft0.7"]:
+        for tag in ["iou0.3", "iou0.4", "iou0.5", "iou0.6", "iou0.7", "iou0.8", "soft0.3", "soft0.5", "soft0.7"]:
             o = load(d, f"e0_{w}_{tag}")
             if not o:
                 continue
