@@ -2,14 +2,13 @@
 # E0 基准重算 + E1 单材料 / 单类联合模型 + E2 同材料 mosaic / 类别屏蔽损失（一台 RTX 3090）。
 #   IOU=0.7 nohup bash tools/server_e012.sh > logs/e012.log 2>&1 &
 # 可选环境变量：
-#   IOU     NMS IoU（E0 在验证集上定的值），必须给
-#   SOFT    Soft-NMS σ，给了就再跑两组 Soft-NMS 基准（只为同机 FPS）
+#   IOU     NMS IoU（E0 在验证集上定的值）。不给就先训练，评测前等 logs/IOU 文件出现（echo 0.7 > logs/IOU）
+#   SOFT    Soft-NMS σ，给了就再跑两组 Soft-NMS 基准（只为同机 FPS）；也可写在 logs/SOFT
 #   LANES   同时训练几个模型（默认 2；s640 batch 8 只占约 10 GB 显存）
 #   SEEDS   =1 时最后再用 seed 1 重训基线 B 和 E2 主实验，看差距是否稳定
 # 中途崩了重新运行即可：训练完的跳过（experiments.csv 有记录），没训完的从 last.pt 续训；评测有 json 的跳过。
 cd "$(dirname "$0")/.."
 mkdir -p logs
-: "${IOU:?先设 IOU，例如 IOU=0.7}"
 LANES=${LANES:-2}
 
 [ -f configs/server/joint.yaml ] || python tools/relocate_data.py || exit 1
@@ -18,7 +17,7 @@ LANES=${LANES:-2}
 
 avail=$(awk '/MemAvailable/ {print int($2/1048576)}' /proc/meminfo)
 CACHE=none; [ "$avail" -ge 80 ] && CACHE=ram   # 与 exp1_s640 基线相同（内存够就 ram）
-echo "MemAvailable ${avail} GB, nproc $(nproc) -> cache=$CACHE, lanes=$LANES, IOU=$IOU"
+echo "MemAvailable ${avail} GB, nproc $(nproc) -> cache=$CACHE, lanes=$LANES, IOU=${IOU:-待定}"
 nvidia-smi --query-gpu=name,memory.total --format=csv,noheader
 
 # train 名字 数据yaml 其余参数...（MACO 超参数都是 train.py 默认值：Adam lr0 1e-4、batch 8、100 轮、seed 0）
@@ -70,6 +69,13 @@ else
 fi
 
 # ---------- 评测（训练全部结束后串行跑，FPS 不受干扰）----------
+if [ -z "$IOU" ]; then
+  echo "== 等 logs/IOU $(date +%T)"
+  while [ ! -s logs/IOU ]; do sleep 30; done
+  IOU=$(cat logs/IOU)
+fi
+[ -z "$SOFT" ] && [ -s logs/SOFT ] && SOFT=$(cat logs/SOFT)
+echo "== IOU=$IOU SOFT=${SOFT:-none}"
 S640=runs/exp1_s640/weights/best.pt
 S1280=runs/exp2_s1280/weights/best.pt
 ev e0_s640_i640   $S640  $J2 --imgsz 640  || exit 1
