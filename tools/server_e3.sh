@@ -16,8 +16,21 @@ mkdir -p logs
 IOU=0.5
 
 [ -f configs/server/joint.yaml ] || python tools/relocate_data.py || exit 1
-[ -f configs/server2048/joint.yaml ] || python tools/relocate_data.py --data data/yolo_r2048 \
-  --src-configs configs/r2048 --out-configs configs/server2048 || exit 1
+# 2048 版验证/测试图可能还在上传：训练不需要它，选权重和评测前再等（wait2048）。
+# 上传完的包在 /hy-tmp/r2048_only.tar，期望 md5 写在 logs/R2048_MD5
+wait2048() {
+  [ -f configs/server2048/joint.yaml ] && return 0
+  echo "== 等 2048 数据 $(date +%T)"
+  while true; do
+    if [ -s logs/R2048_MD5 ] && [ -f /hy-tmp/r2048_only.tar ] && \
+       [ "$(md5sum /hy-tmp/r2048_only.tar | cut -c1-32)" = "$(cat logs/R2048_MD5)" ]; then break; fi
+    sleep 60
+  done
+  ( flock 9; [ -f configs/server2048/joint.yaml ] && exit 0
+    tar -xf /hy-tmp/r2048_only.tar && python tools/relocate_data.py --data data/yolo_r2048 \
+      --src-configs configs/r2048 --out-configs configs/server2048 ) 9> logs/.r2048.lock || return 1
+  echo "== 2048 数据就绪 $(date +%T)"
+}
 
 avail=$(awk '/MemAvailable/ {print int($2/1048576)}' /proc/meminfo)
 CACHE=none; [ "$avail" -ge 80 ] && CACHE=ram
@@ -43,6 +56,7 @@ train() {
 # pick 名字 数据yaml 其余参数...
 pick() {
   local NAME=$1 DATA=$2; shift 2
+  wait2048 || return 1
   [ -f runs/$NAME/weights/selected.pt ] && [ -f runs/$NAME/pick_ckpt.json ] && { echo "== skip pick $NAME"; return 0; }
   echo "== pick $NAME $(date +%T)"
   python tools/pick_ckpt.py --run runs/$NAME --data $DATA --iou $IOU "$@" >> logs/pick_$NAME.log 2>&1 \
@@ -58,9 +72,11 @@ ev() {
     >> logs/eval_$NAME.log 2>&1 || { echo "!! $NAME 评测失败，看 logs/eval_$NAME.log"; return 1; }
   sed -n '/## 计数口径/,/^分材料 MAE/p' outputs/eval/$NAME.md | head -6
 }
-singles() {  # singles 轮数
+singles() {  # singles 轮数：先训完三个，再选权重（选权重要等 2048 数据）
   for M in $MATS; do
     train r$1_single_${M}_s640 $1 configs/server/$M.yaml --single-cls --notes "单材料 $M，$1 轮" || return 1
+  done
+  for M in $MATS; do
     pick r$1_single_${M}_s640 configs/server2048/$M.yaml --single-cls || return 1
   done
 }
@@ -73,7 +89,7 @@ pack() {
 
 # ---------- 阶段 1 ----------
 laneA1() { train r200_jointB_s640 200 $J --notes "200 轮试探" && pick r200_jointB_s640 $J2; }
-laneB1() { train r100_jointB_s640 100 $J --notes "100 轮基线（关早停、统一选权重规则）" && pick r100_jointB_s640 $J2 && singles 100; }
+laneB1() { train r100_jointB_s640 100 $J --notes "100 轮基线（关早停、统一选权重规则）" && singles 100 && pick r100_jointB_s640 $J2; }
 laneA1 & PA=$!; sleep 120; laneB1 & PB=$!
 wait $PA; RA=$?; wait $PB; RB=$?
 [ $RA -eq 0 ] && [ $RB -eq 0 ] || { echo "!! 阶段 1 有失败"; exit 1; }
