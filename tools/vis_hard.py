@@ -13,6 +13,9 @@ import cv2
 import numpy as np
 import torch
 from ultralytics import YOLO
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+import custom_modules  # noqa: E402,F401
 from ultralytics.utils.metrics import box_iou
 
 ROOT = Path(__file__).resolve().parents[1]

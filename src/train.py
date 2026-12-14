@@ -12,7 +12,9 @@ import subprocess
 from pathlib import Path
 
 import torch
-from ultralytics import YOLO
+from ultralytics import RTDETR, YOLO
+
+import custom_modules  # noqa: F401  注册 GatedECA 等自定义模块（parse_model 和读权重都要）
 
 ROOT = Path(__file__).resolve().parents[1]
 LOG = ROOT / "experiments.csv"
@@ -28,21 +30,30 @@ def git_commit():
         return f.read_text().split()[-1] + "(pack)" if f.exists() else "nogit"
 
 
-def transferable(model, pt):
-    """yaml 搭的模型能从 pt 里迁移多少项（与 Ultralytics 的 "Transferred X/Y items" 同口径）。"""
+def pretrained_source(pt, remap):
+    """读预训练权重；remap 如 "23:26" 时把层号平移（门控 ECA 插在 Detect 前，Detect 从第 23 层变成第 26 层）。"""
     from ultralytics.nn.tasks import load_checkpoint
-    from ultralytics.utils.torch_utils import intersect_dicts
     w, _ = load_checkpoint(pt)
+    if remap:
+        a, b = (int(x) for x in remap.split(":"))
+        w = custom_modules.RenamedHead(w, {a: b})
+    return w
+
+
+def transferable(model, src):
+    """yaml 搭的模型能从预训练权重里按名字和形状直接迁移多少项（不含 Ultralytics 按源宽度重建分类分支后多迁移的项）。"""
+    from ultralytics.utils.torch_utils import intersect_dicts
     sd = model.model.state_dict()
-    return len(intersect_dicts(w.float().state_dict(), sd)), len(sd)
+    return len(intersect_dicts(src.float().state_dict(), sd)), len(sd)
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", required=True)
-    ap.add_argument("--model", default="s", help="n / s，或某个 .pt / .yaml 路径")
+    ap.add_argument("--model", default="s", help="n / s / m（weights/yolo11?.pt），或某个 .pt / .yaml 路径（如 weights/yolo26s.pt）")
     ap.add_argument("--pretrained", default=None,
                     help="--model 是 .yaml 时必须给：用哪个 .pt 初始化（如 weights/yolo11s.pt），或写 none 表示从头训")
+    ap.add_argument("--remap-head", default=None, help="预训练权重层号平移，如 23:26（门控 ECA 模型）")
     ap.add_argument("--name", required=True)
     ap.add_argument("--single-cls", action="store_true", help="单材料模型、A 套联合模型打开")
     ap.add_argument("--imgsz", type=int, default=640)
@@ -89,15 +100,21 @@ def main():
         model = YOLO(run_dir / "weights" / "last.pt")
         model.train(resume=True)
     else:
-        model = YOLO(str(weights))
+        # RT-DETR 要用 RTDETR 类（RTDETRTrainer：匈牙利匹配 + 去噪查询的损失）；YOLO() 只在给 .pt 时会自动切换
+        model = (RTDETR if "rtdetr" in Path(str(weights)).name.lower() else YOLO)(str(weights))
         if str(weights).endswith(".yaml"):
             # 只给 yaml 时 Ultralytics 默认从头训，会同时改了"结构"和"有没有预训练"两样东西
             if a.pretrained is None:
                 raise SystemExit("--model 是 .yaml，请用 --pretrained 指定初始化权重（或 --pretrained none）")
             if a.pretrained.lower() != "none":
-                n, total = transferable(model, a.pretrained)
-                model.load(a.pretrained)
-                a.notes = f"{a.notes}；{Path(a.pretrained).name} 初始化，迁移 {n}/{total} 项".lstrip("；")
+                src = pretrained_source(a.pretrained, a.remap_head)
+                n, total = transferable(model, src)
+                if a.remap_head:
+                    model.load({"model": src})  # 走 BaseModel.load，与直接给 .pt 路径同一套迁移逻辑
+                else:
+                    model.load(a.pretrained)
+                tag = f"，层号平移 {a.remap_head}" if a.remap_head else ""
+                a.notes = f"{a.notes}；{Path(a.pretrained).name} 初始化{tag}，迁移 {n}/{total} 项".lstrip("；")
                 print(f"pretrained {a.pretrained}: {n}/{total} items transferable")
             else:
                 a.notes = f"{a.notes}；从头训练".lstrip("；")

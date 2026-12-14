@@ -24,6 +24,8 @@ from pathlib import Path
 import numpy as np
 import torch
 from ultralytics import YOLO
+
+import custom_modules  # noqa: F401  注册自定义模块，读 ECA 等权重时需要
 from ultralytics.engine.validator import _match_iou
 from ultralytics.utils.metrics import ap_per_class, box_iou
 
@@ -95,7 +97,8 @@ def run_predict(model, imgs, args):
             b, s, c = b[:args.max_det], s[:args.max_det], c[:args.max_det]
             nt = 1
         else:
-            b, s, c, hw = plain_predict(model, img, args.imgsz, args.conf_floor, args.iou, args.max_det)
+            kw = {"nms": False} if getattr(args, "nms_free", False) else {}
+            b, s, c, hw = plain_predict(model, img, args.imgsz, args.conf_floor, args.iou, args.max_det, **kw)
             nt = 1
         times.append((time.perf_counter() - t0) * 1000)
         # 按置信度降序存下来，就能离线模拟任意 conf 阈值和 max_det 截断
@@ -359,6 +362,8 @@ def main():
     ap.add_argument("--soft-max-det", type=int, default=30000, help="Soft-NMS 前 NMS(IoU 0.95) 保留的最多框数")
     ap.add_argument("--own-channel", action="store_true",
                     help="诊断：推理时只保留本材料的类别通道（其余通道分数置 0）再做 NMS")
+    ap.add_argument("--nms-free", action="store_true",
+                    help="YOLO26 等带一对一头的模型：用免 NMS 头（predict nms=False），按置信度取前 max_det 个；NMS IoU 不起作用")
     ap.add_argument("--gt-region", action="store_true",
                     help="诊断：另报只数真值框外接矩形内预测框的计数（RebarDSC 只标了画面中心那一捆）")
     ap.add_argument("--reuse", action="store_true",
@@ -383,6 +388,10 @@ def main():
         out["iou"] = 0.95  # Soft-NMS 前的普通 NMS
     if args.own_channel:
         out["own_channel"] = True
+    if args.nms_free:
+        if args.slice or args.soft_nms:
+            raise SystemExit("--nms-free 不能和切片、Soft-NMS 一起用")
+        out["nms_free"] = True
     if args.slice:
         out["slice"] = {"size": args.slice, "long": args.slice_long, "overlap": args.overlap,
                         "full_imgsz": args.full_imgsz, "merge_ios": args.merge_ios}
@@ -415,7 +424,8 @@ def main():
         vcls, tcls = list(z["vcls"]), list(z["tcls"])
         print("reused", cache)
     else:
-        model.predict(val_imgs[0], imgsz=args.slice or args.imgsz, verbose=False)  # 预热
+        # 预热。nms=False 必须在第一次 predict 就给：Ultralytics 只在建 predictor 时决定用不用免 NMS 头
+        model.predict(val_imgs[0], imgsz=args.slice or args.imgsz, verbose=False, **({"nms": False} if args.nms_free else {}))
         if torch.cuda.is_available():
             torch.cuda.reset_peak_memory_stats()
         print("predict val ...")

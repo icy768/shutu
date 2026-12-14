@@ -59,9 +59,9 @@ def _boxes(r):
     return r.boxes.xyxy.cpu().numpy(), r.boxes.conf.cpu().numpy(), r.boxes.cls.cpu().numpy().astype(int)
 
 
-def plain_predict(model, img, imgsz, conf, iou, max_det):
-    """整图推理，返回 (xyxy, conf, cls, (h, w))，按置信度降序。"""
-    r = model.predict(img, imgsz=imgsz, conf=conf, iou=iou, max_det=max_det, verbose=False)[0]
+def plain_predict(model, img, imgsz, conf, iou, max_det, **kw):
+    """整图推理，返回 (xyxy, conf, cls, (h, w))，按置信度降序。kw 透传给 predict（如 YOLO26 的 nms=False）。"""
+    r = model.predict(img, imgsz=imgsz, conf=conf, iou=iou, max_det=max_det, verbose=False, **kw)[0]
     b, s, c = _boxes(r)
     o = np.argsort(-s, kind="stable")
     return b[o], s[o], c[o], r.orig_shape

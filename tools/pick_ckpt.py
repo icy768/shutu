@@ -21,6 +21,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from evaluate import (YAML, count_metrics, counts_at, gt_count, material_of, own_only,  # noqa: E402
                       read_list, run_predict, select_threshold)
 from ultralytics import YOLO  # noqa: E402
+import custom_modules  # noqa: E402,F401
 
 
 def candidates(wdir, epochs, last_n=20):
@@ -40,6 +41,7 @@ def main():
     ap.add_argument("--max-det", type=int, default=5000)
     ap.add_argument("--conf-floor", type=float, default=0.05)
     ap.add_argument("--single-cls", action="store_true")
+    ap.add_argument("--nms-free", action="store_true", help="YOLO26：用免 NMS 头选权重（与正式评测同口径）")
     ap.add_argument("--last-n", type=int, default=20, help="只评最后多少轮里存下的 epochN.pt")
     ap.add_argument("--only", nargs="*", help="只评这些文件名（如 best.pt last.pt），用于不同 run 之间同口径比较")
     a = ap.parse_args()
@@ -62,7 +64,7 @@ def main():
     name2idx = {v: int(k) for k, v in (names.items() if isinstance(names, dict) else enumerate(names))}
     grid = np.round(np.arange(a.conf_floor, 0.951, 0.01), 3)
     pa = argparse.Namespace(slice=0, soft_nms=0, own_channel=False, imgsz=a.imgsz, conf_floor=a.conf_floor,
-                            iou=a.iou, max_det=a.max_det)
+                            iou=a.iou, max_det=a.max_det, nms_free=a.nms_free)
 
     rows = []
     for p in cands:
@@ -70,7 +72,7 @@ def main():
         ep = int(ck.get("epoch", -1)) if isinstance(ck, dict) else -1
         del ck
         model = YOLO(str(p))
-        model.predict(imgs[0], imgsz=a.imgsz, verbose=False)
+        model.predict(imgs[0], imgsz=a.imgsz, verbose=False, **({"nms": False} if a.nms_free else {}))  # 免 NMS 要在第一次就给
         confs, _, preds = run_predict(model, imgs, pa)
         single = a.single_cls or len(model.names) == 1
         if not single:
@@ -84,7 +86,7 @@ def main():
 
     best = min(rows, key=lambda r: (r["val_MAE"], r["file"] != "last.pt"))  # 并列时优先 last.pt
     maes = [r["val_MAE"] for r in rows]
-    out = {"run": str(run), "data": a.data, "imgsz": a.imgsz, "iou": a.iou, "count_mode": "all" if a.single_cls else "own",
+    out = {"run": str(run), "data": a.data, "imgsz": a.imgsz, "iou": a.iou, "nms_free": a.nms_free, "count_mode": "all" if a.single_cls else "own",
            "epochs": epochs, "rows": rows, "selected": best["file"], "selected_val_MAE": best["val_MAE"],
            "spread": max(maes) - min(maes)}
     tag = "" if not a.only else "_" + "_".join(Path(x).stem for x in a.only)
