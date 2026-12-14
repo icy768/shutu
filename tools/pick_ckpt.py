@@ -89,7 +89,10 @@ def main():
            "spread": max(maes) - min(maes)}
     tag = "" if not a.only else "_" + "_".join(Path(x).stem for x in a.only)
     if not a.only:
-        shutil.copy2(run / "weights" / best["file"], run / "weights" / "selected.pt")
+        sel = run / "weights" / "selected.pt"
+        shutil.copy2(run / "weights" / best["file"], sel)
+        from ultralytics.utils.torch_utils import strip_optimizer
+        strip_optimizer(sel)  # 去掉优化器状态（epochN.pt 里有），只留 fp16 权重，便于传回
     (run / f"pick_ckpt{tag}.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     md = [f"# 选权重：{run.name}（验证集 {'全部框' if a.single_cls else '本类'}计数，{a.imgsz} 推理，NMS IoU {a.iou}）", "",
           "| 文件 | 轮（从 0 计） | 阈值 | 验证 MAE | 验证 RMSE |", "| --- | --- | --- | --- | --- |"]
