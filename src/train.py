@@ -61,18 +61,27 @@ def main():
     ap.add_argument("--cache", default="none", help="ram / disk / none；Windows 上 ram 会复制进每个 worker，撑爆提交内存")
     ap.add_argument("--samemat-mosaic", action="store_true", help="E2：mosaic 只拼同一材料的图（见 src/masked_cls.py）")
     ap.add_argument("--masked-cls", action="store_true", help="E2：类别屏蔽损失，每张图只在本材料通道算分类损失")
+    ap.add_argument("--masked-cls-v2", action="store_true",
+                    help="E3：修正版类别屏蔽损失，只在背景锚点屏蔽别类通道（见 src/masked_cls.py）")
+    ap.add_argument("--save-period", type=int, default=-1, help="每隔几轮另存 epochN.pt（N 从 0 开始），-1 不存")
     ap.add_argument("--notes", default="")
     ap.add_argument("--resume", action="store_true")
     a = ap.parse_args()
-    if a.masked_cls and not a.samemat_mosaic:
-        raise SystemExit("--masked-cls 必须配 --samemat-mosaic：mosaic 拼图的 im_file 只记第一张，混材料时掩码会错")
-    if a.samemat_mosaic or a.masked_cls:
-        from masked_cls import enable_masked_cls, enable_samemat_mosaic
+    if (a.masked_cls or a.masked_cls_v2) and not a.samemat_mosaic:
+        raise SystemExit("屏蔽损失必须配 --samemat-mosaic：mosaic 拼图的 im_file 只记第一张，混材料时掩码会错")
+    if a.masked_cls and a.masked_cls_v2:
+        raise SystemExit("--masked-cls 和 --masked-cls-v2 只能选一个")
+    if a.samemat_mosaic:
+        from masked_cls import enable_masked_cls, enable_masked_cls_v2, enable_samemat_mosaic
         enable_samemat_mosaic()
         if a.masked_cls:
             enable_masked_cls()
-        tag = "同材料mosaic" + ("+类别屏蔽损失" if a.masked_cls else "")
+        if a.masked_cls_v2:
+            enable_masked_cls_v2()
+        tag = "同材料mosaic" + ("+类别屏蔽损失v1" if a.masked_cls else "") + ("+类别屏蔽损失v2（只屏蔽背景）" if a.masked_cls_v2 else "")
         a.notes = f"{a.notes}；{tag}".lstrip("；")
+    if a.patience < a.epochs:
+        a.notes = f"{a.notes}；早停 patience {a.patience}".lstrip("；")
 
     weights = ROOT / "weights" / f"yolo11{a.model}.pt" if a.model in ("n", "s", "m") else Path(a.model)
     run_dir = ROOT / "runs" / a.name
@@ -99,7 +108,7 @@ def main():
             deterministic=True, workers=a.workers, single_cls=a.single_cls, max_det=a.max_det,
             cache=False if a.cache == "none" else a.cache, project=str(ROOT / "runs"), name=a.name,
             exist_ok=False, plots=True, amp=True, optimizer=a.optimizer, lr0=a.lr0, momentum=a.momentum,
-            weight_decay=a.weight_decay, fraction=a.fraction,
+            weight_decay=a.weight_decay, fraction=a.fraction, save_period=a.save_period,
         )
         hours = (datetime.datetime.now() - t0).total_seconds() / 3600
         # 第一轮显存不够时 Ultralytics 会自动把 batch 减半重试（日志 "Reducing to batch="），记实际值

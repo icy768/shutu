@@ -130,6 +130,54 @@ def own_map(preds, imgs, names, single_cls=False):
             "AP50_by_class": {names[int(k)]: float(a) for k, a in zip(uc, ap[:, 0])}}
 
 
+def gt_xyxy(img, h, w):
+    lp = label_path(img)
+    g = np.array([l.split() for l in lp.read_text().splitlines() if l.strip()], float).reshape(-1, 5)         if lp.exists() else np.zeros((0, 5))
+    return np.stack([(g[:, 1] - g[:, 3] / 2) * w, (g[:, 2] - g[:, 4] / 2) * h,
+                     (g[:, 1] + g[:, 3] / 2) * w, (g[:, 2] + g[:, 4] / 2) * h], 1)
+
+
+def wrong_class(preds, imgs, own, t, iou_thr=0.5):
+    """错类率：置信度 >= t 的预测框（不分类别）按置信度从高到低与真值框一对一贪心匹配（IoU >= 0.5），
+    匹配上的框里类别不是该图材料的比例。真值只标了本材料，所以画面里没标的别类材料不会被算进来。"""
+    per, M, W = [], 0, 0
+    for (b, s, c, (h, w), _), img, o in zip(preds, imgs, own):
+        k = s >= t
+        b, c = b[k], c[k]  # 已按置信度降序
+        gb = gt_xyxy(img, h, w)
+        m = wn = 0
+        if len(b) and len(gb):
+            iou = box_iou(torch.as_tensor(b, dtype=torch.float32), torch.as_tensor(gb, dtype=torch.float32)).numpy()
+            for i in range(len(b)):
+                j = int(iou[i].argmax())
+                if iou[i, j] >= iou_thr:
+                    iou[:, j] = -1  # 这个真值框已被更高置信度的框占用
+                    m += 1
+                    wn += int(c[i] != o)
+        per.append((m, wn))
+        M, W = M + m, W + wn
+    return {"matched": M, "wrong": W, "rate": W / max(M, 1)}, per
+
+
+def gt_region_counts(preds, imgs, t, own=None, margin=1.0):
+    """只数中心落在“真值框外接矩形（四边各外扩 margin 倍真值框中位边长）”里的预测框。
+    用于 RebarDSC：多捆钢筋时只标了最靠近画面中心的那一捆，别的捆模型会数、真值不算。"""
+    out = []
+    for i, ((b, s, c, (h, w), _), img) in enumerate(zip(preds, imgs)):
+        gb = gt_xyxy(img, h, w)
+        k = s >= t
+        if own is not None:
+            k &= c == own[i]
+        if not len(gb):
+            out.append(int(k.sum()))
+            continue
+        d = margin * float(np.median(np.r_[gb[:, 2] - gb[:, 0], gb[:, 3] - gb[:, 1]]))
+        x0, y0, x1, y1 = gb[:, 0].min() - d, gb[:, 1].min() - d, gb[:, 2].max() + d, gb[:, 3].max() + d
+        cx, cy = (b[:, 0] + b[:, 2]) / 2, (b[:, 1] + b[:, 3]) / 2
+        out.append(int((k & (cx >= x0) & (cx <= x1) & (cy >= y0) & (cy <= y1)).sum()))
+    return np.array(out)
+
+
 def count_metrics(pred, gt):
     pred, gt = np.asarray(pred, float), np.asarray(gt, float)
     err = pred - gt
@@ -262,6 +310,21 @@ def write_md(out, path):
     L += ["", "## 分材料（主口径，全局阈值）", "", "| 材料 | 图数 | MAE | RMSE | 相对误差 | ±2% 内占比 |", "| --- | --- | --- | --- | --- | --- |"]
     for k, m in out["test_count_by_material"].items():
         L.append(f"| {k} | {m['n']} | {m['MAE']:.2f} | {m['RMSE']:.2f} | {m['rel_err'] * 100:.1f}% | {m['within_2pct'] * 100:.1f}% |")
+    if "wrong_class" in out:
+        wc = out["wrong_class"]
+        L += ["", f"## 错类率（本类阈值 {wc['conf']:.2f}；与真值框 IoU ≥ 0.5 一对一匹配上的框里，类别不是该图材料的比例）", "",
+              "| 划分 | 匹配框 | 错类框 | 错类率 |", "| --- | --- | --- | --- |"]
+        for sp in ("val", "test"):
+            L.append(f"| {sp} | {wc[sp]['matched']} | {wc[sp]['wrong']} | {wc[sp]['rate'] * 100:.2f}% |")
+        if wc.get("test_top"):
+            L += ["", "测试集错类框最多的图：", "", "| 图 | 真值 | 匹配框 | 错类框 |", "| --- | --- | --- | --- |"]
+            L += [f"| {r['img']} | {r['gt']} | {r['matched']} | {r['wrong']} |" for r in wc["test_top"]]
+    if "gt_region" in out:
+        g = out["gt_region"]
+        m = g["test_count"]
+        L += ["", f"## 只数真值区域内的框（真值框外接矩形外扩 1 个中位框边长；阈值 {g['conf']:.2f}）", "",
+              f"MAE {m['MAE']:.2f}，RMSE {m['RMSE']:.2f}，相对误差 {m['rel_err'] * 100:.1f}%，±2% 内 {m['within_2pct'] * 100:.1f}%，"
+              f"偏差 {m['bias']:+.2f}；平均每图去掉 {g['removed_boxes_mean']:.1f} 个区域外的框。"]
     L += ["", f"端到端速度（batch 1，含读图）：{out['fps_end2end']:.1f} FPS"]
     if "peak_mem_GB" in out:
         L.append(f"推理显存峰值（torch 分配器，预测阶段）：{out['peak_mem_GB']:.2f} GB")
@@ -296,6 +359,8 @@ def main():
     ap.add_argument("--soft-max-det", type=int, default=30000, help="Soft-NMS 前 NMS(IoU 0.95) 保留的最多框数")
     ap.add_argument("--own-channel", action="store_true",
                     help="诊断：推理时只保留本材料的类别通道（其余通道分数置 0）再做 NMS")
+    ap.add_argument("--gt-region", action="store_true",
+                    help="诊断：另报只数真值框外接矩形内预测框的计数（RebarDSC 只标了画面中心那一捆）")
     ap.add_argument("--reuse", action="store_true",
                     help="复用 outputs/eval/<name>_confs.npz 的置信度和旧 json 的 mAP，不再推理，只重算表格")
     args = ap.parse_args()
@@ -451,6 +516,24 @@ def main():
             "top": [{"img": Path(test_imgs[k]).name, "gt": int(tgt[k]), "own_pred": int(own_pred[k]), "off": int(tn[k]),
                      "by_class": toff[k]} for k in order if tn[k] > 0],
         }
+
+    # 错类率与真值区域计数（要逐框结果，--reuse 时没有）
+    if not reuse and own_ok:
+        t_own = out["count_modes"]["own"]["conf"]
+        wc = {}
+        for sp, pr, im, ow in (("val", vpred, val_imgs, vown), ("test", tpred_boxes, test_imgs, town)):
+            wc[sp], per = wrong_class(pr, im, ow, t_own)
+            if sp == "test":
+                order = np.argsort([-x[1] for x in per], kind="stable")[:10]
+                wc["test_top"] = [{"img": Path(im[k]).name, "gt": int(tgt[k]), "matched": per[k][0], "wrong": per[k][1]}
+                                  for k in order if per[k][1] > 0]
+        wc["conf"] = t_own
+        out["wrong_class"] = wc
+    if not reuse and args.gt_region:
+        own_t = town if own_ok else None
+        gr = gt_region_counts(tpred_boxes, test_imgs, best_t, own_t)
+        out["gt_region"] = {"conf": best_t, "test_count": count_metrics(gr, tgt), "bins": by_bins(gr, tgt),
+                            "removed_boxes_mean": float(np.mean(tpred - gr))}
 
     # 离群图：按最终设置的绝对误差取最差一张，看它对每一行 MAE/RMSE 的影响
     w = int(np.argmax(np.abs(tpred - tgt)))
