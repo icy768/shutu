@@ -1,0 +1,9 @@
+# 参考上限：在 RebarDSC 自身上选阈值（不是泛化结果）
+path: D:/shutu/data/yolo_r2048
+train: lists/rebar_train.txt
+val: D:/shutu/data/rebardsc/lists/rebardsc_all.txt
+test: D:/shutu/data/rebardsc/lists/rebardsc_all.txt
+names:
+  0: rebar
+  1: steel_pipe
+  2: square_tube

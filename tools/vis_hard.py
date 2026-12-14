@@ -46,7 +46,11 @@ def main():
     ap.add_argument("--imgsz", type=int, default=2048)
     ap.add_argument("--conf", type=float, required=True)
     ap.add_argument("--out", default=str(ROOT / "outputs" / "vis" / "hard"))
+    ap.add_argument("--data-root", default=None, help="换数据集，如 data/rebardsc（结构同 MACO：images/<材料>/、labels/<材料>/）")
     a = ap.parse_args()
+    if a.data_root:
+        global DATA
+        DATA = Path(a.data_root).resolve()
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     model = YOLO(a.weights)
