@@ -94,6 +94,7 @@ laneA1 & PA=$!; sleep 120; laneB1 & PB=$!
 wait $PA; RA=$?; wait $PB; RB=$?
 [ $RA -eq 0 ] && [ $RB -eq 0 ] || { echo "!! 阶段 1 有失败"; exit 1; }
 
+if [ -n "$E_FORCE" ]; then E=$E_FORCE; echo "== 轮数由人工指定：E=$E"; else
 E=$(python - <<'EOF'
 import json
 a = json.load(open("runs/r100_jointB_s640/pick_ckpt.json"))["selected_val_MAE"]
@@ -101,8 +102,9 @@ b = json.load(open("runs/r200_jointB_s640/pick_ckpt.json"))["selected_val_MAE"]
 print(200 if a - b >= 0.3 else 100)
 EOF
 )
-echo "$E" > logs/EPOCHS
 echo "== 轮数决定：E=$E（验证集本类 MAE：$(python -c "import json;print('r100', round(json.load(open('runs/r100_jointB_s640/pick_ckpt.json'))['selected_val_MAE'],3), 'r200', round(json.load(open('runs/r200_jointB_s640/pick_ckpt.json'))['selected_val_MAE'],3))")）"
+fi
+echo "$E" > logs/EPOCHS
 
 # ---------- 阶段 2 ----------
 laneA2() { train e3_samemat_e$E $E $J --samemat-mosaic --notes "对照：同材料 mosaic" && pick e3_samemat_e$E $J2; }
