@@ -18,3 +18,9 @@
 2026-12-14,e3_samemat_e100,e47f38a(pack),B(per-material),joint.yaml,yolo11s,Adam lr0=0.0001,640,8,100,0,0.9741,0.7327,78,0.82,12.3,,对照：同材料 mosaic；同材料mosaic
 2026-12-14,e3_maskedv2_e100,e47f38a(pack),B(per-material),joint.yaml,yolo11s,Adam lr0=0.0001,640,8,100,0,0.9677,0.7303,81,0.82,12.3,,修正版屏蔽损失；同材料mosaic+类别屏蔽损失v2（只屏蔽背景）
 2026-12-15,r200_p2_s640,e47f38a(pack),B(per-material),joint.yaml,yolo11s-p2,Adam lr0=0.0001,640,8,200,0,0.9753,0.7272,184,1.99,23.22,,P2 复测 200 轮；yolo11s.pt 初始化，迁移 297/593 项
+2026-12-15,r8_topk15_s640,3e9a683(pack),B(per-material),joint.yaml,yolo11s,Adam lr0=0.0001,640,8,100,0,0.9721,0.7312,72,0.8,9.76,,R8 topk 15；TAL topk 15
+2026-12-15,r1_eca_s640,3e9a683(pack),B(per-material),joint.yaml,yolo11s-eca,Adam lr0=0.0001,640,8,100,0,0.9735,0.7334,68,0.86,9.88,,R1 门控 ECA；yolo11s.pt 初始化，层号平移 23:26，迁移 499/505 项
+2026-12-15,r2_wiou_s640,3e9a683(pack),B(per-material),joint.yaml,yolo11s,Adam lr0=0.0001,640,8,100,0,0.9735,0.7324,82,0.82,9.76,,R2 WIoU v3；WIoU v3
+2026-12-15,r5_yolo26s,3e9a683(pack),B(per-material),joint.yaml,yolo26s,Adam lr0=0.0001,640,8,100,0,0.9717,0.7299,71,1.2,10.11,,R5 YOLO26s（Adam）
+2026-12-15,r8_topk5_s640,3e9a683(pack),B(per-material),joint.yaml,yolo11s,Adam lr0=0.0001,640,8,100,0,0.9729,0.7327,84,0.84,9.76,,R8 topk 5；TAL topk 5
+2026-12-15,r4_yolo11m,3e9a683(pack),B(per-material),joint.yaml,yolo11m,Adam lr0=0.0001,640,8,100,0,0.9803,0.7495,61,0.93,11.71,,R4 YOLO11m
