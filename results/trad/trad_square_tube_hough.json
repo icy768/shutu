@@ -1,0 +1,605 @@
+{
+ "material": "square_tube",
+ "method": "hough",
+ "params": {
+  "r_min": 0.018,
+  "r_max": 0.03,
+  "min_dist": 2.0,
+  "param1": 80,
+  "param2": 24
+ },
+ "val": {
+  "n": 58,
+  "MAE": 48.36206896551724,
+  "RMSE": 79.7964004027837,
+  "rel_err": 0.5990190912576797,
+  "within_2pct": 0.017241379310344827,
+  "bias": -19.43103448275862
+ },
+ "test": {
+  "n": 115,
+  "MAE": 43.80869565217391,
+  "RMSE": 90.90185821030809,
+  "rel_err": 0.6749605613633102,
+  "within_2pct": 0.034782608695652174,
+  "bias": -23.408695652173915
+ },
+ "fps": 39.537919305695375,
+ "per_image": [
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000001.jpg",
+   "gt": 81,
+   "pred": 140
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000002.jpg",
+   "gt": 60,
+   "pred": 88
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000005.jpg",
+   "gt": 24,
+   "pred": 19
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000007.jpg",
+   "gt": 70,
+   "pred": 69
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000008.jpg",
+   "gt": 118,
+   "pred": 42
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000024.jpg",
+   "gt": 126,
+   "pred": 36
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000025.jpg",
+   "gt": 80,
+   "pred": 93
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000038.jpg",
+   "gt": 825,
+   "pred": 61
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000040.jpg",
+   "gt": 149,
+   "pred": 64
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000050.jpg",
+   "gt": 52,
+   "pred": 20
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000070.jpg",
+   "gt": 82,
+   "pred": 103
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000072.jpg",
+   "gt": 52,
+   "pred": 21
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000073.jpg",
+   "gt": 73,
+   "pred": 42
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000093.jpg",
+   "gt": 113,
+   "pred": 73
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000098.jpg",
+   "gt": 139,
+   "pred": 201
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000100.jpg",
+   "gt": 100,
+   "pred": 44
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000103.jpg",
+   "gt": 76,
+   "pred": 107
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000108.jpg",
+   "gt": 31,
+   "pred": 68
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000110.jpg",
+   "gt": 58,
+   "pred": 71
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000116.jpg",
+   "gt": 60,
+   "pred": 109
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000118.jpg",
+   "gt": 194,
+   "pred": 158
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000121.jpg",
+   "gt": 44,
+   "pred": 89
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000133.jpg",
+   "gt": 24,
+   "pred": 16
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000136.jpg",
+   "gt": 15,
+   "pred": 7
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000140.jpg",
+   "gt": 43,
+   "pred": 65
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000154.jpg",
+   "gt": 84,
+   "pred": 139
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000155.jpg",
+   "gt": 128,
+   "pred": 79
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000157.jpg",
+   "gt": 19,
+   "pred": 0
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000158.jpg",
+   "gt": 28,
+   "pred": 36
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000166.jpg",
+   "gt": 82,
+   "pred": 66
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000170.jpg",
+   "gt": 226,
+   "pred": 205
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000171.jpg",
+   "gt": 60,
+   "pred": 31
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000185.jpg",
+   "gt": 30,
+   "pred": 7
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000186.jpg",
+   "gt": 149,
+   "pred": 160
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000188.jpg",
+   "gt": 158,
+   "pred": 145
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000192.jpg",
+   "gt": 126,
+   "pred": 65
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000196.jpg",
+   "gt": 100,
+   "pred": 92
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000200.jpg",
+   "gt": 32,
+   "pred": 25
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000205.jpg",
+   "gt": 39,
+   "pred": 11
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000207.jpg",
+   "gt": 96,
+   "pred": 34
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000213.jpg",
+   "gt": 62,
+   "pred": 43
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000215.jpg",
+   "gt": 130,
+   "pred": 64
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000235.jpg",
+   "gt": 50,
+   "pred": 42
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000245.jpg",
+   "gt": 130,
+   "pred": 56
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000248.jpg",
+   "gt": 1,
+   "pred": 17
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000252.jpg",
+   "gt": 55,
+   "pred": 70
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000257.jpg",
+   "gt": 69,
+   "pred": 130
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000260.jpg",
+   "gt": 158,
+   "pred": 115
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000262.jpg",
+   "gt": 39,
+   "pred": 52
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000270.jpg",
+   "gt": 1,
+   "pred": 2
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000271.jpg",
+   "gt": 17,
+   "pred": 47
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000277.jpg",
+   "gt": 103,
+   "pred": 69
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000278.jpg",
+   "gt": 60,
+   "pred": 43
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000280.jpg",
+   "gt": 22,
+   "pred": 14
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000281.jpg",
+   "gt": 20,
+   "pred": 9
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000284.jpg",
+   "gt": 160,
+   "pred": 48
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000289.jpg",
+   "gt": 28,
+   "pred": 50
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000292.jpg",
+   "gt": 21,
+   "pred": 31
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000302.jpg",
+   "gt": 159,
+   "pred": 182
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000303.jpg",
+   "gt": 200,
+   "pred": 161
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000310.jpg",
+   "gt": 24,
+   "pred": 45
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000320.jpg",
+   "gt": 61,
+   "pred": 44
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000323.jpg",
+   "gt": 117,
+   "pred": 123
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000324.jpg",
+   "gt": 95,
+   "pred": 119
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000340.jpg",
+   "gt": 20,
+   "pred": 92
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000356.jpg",
+   "gt": 56,
+   "pred": 23
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000357.jpg",
+   "gt": 48,
+   "pred": 12
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000359.jpg",
+   "gt": 150,
+   "pred": 142
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000360.jpg",
+   "gt": 21,
+   "pred": 5
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000364.jpg",
+   "gt": 78,
+   "pred": 77
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000367.jpg",
+   "gt": 161,
+   "pred": 131
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000375.jpg",
+   "gt": 10,
+   "pred": 10
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000376.jpg",
+   "gt": 78,
+   "pred": 24
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000380.jpg",
+   "gt": 170,
+   "pred": 152
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000389.jpg",
+   "gt": 166,
+   "pred": 46
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000400.jpg",
+   "gt": 7,
+   "pred": 73
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000407.jpg",
+   "gt": 81,
+   "pred": 63
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000411.jpg",
+   "gt": 69,
+   "pred": 49
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000412.jpg",
+   "gt": 69,
+   "pred": 39
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000413.jpg",
+   "gt": 144,
+   "pred": 108
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000415.jpg",
+   "gt": 273,
+   "pred": 145
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000420.jpg",
+   "gt": 301,
+   "pred": 254
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000422.jpg",
+   "gt": 283,
+   "pred": 108
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000425.jpg",
+   "gt": 222,
+   "pred": 10
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000427.jpg",
+   "gt": 76,
+   "pred": 47
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000435.jpg",
+   "gt": 32,
+   "pred": 47
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000439.jpg",
+   "gt": 32,
+   "pred": 18
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000448.jpg",
+   "gt": 130,
+   "pred": 145
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000451.jpg",
+   "gt": 62,
+   "pred": 65
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000457.jpg",
+   "gt": 72,
+   "pred": 53
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000460.jpg",
+   "gt": 179,
+   "pred": 171
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000465.jpg",
+   "gt": 100,
+   "pred": 91
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000466.jpg",
+   "gt": 75,
+   "pred": 68
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000469.jpg",
+   "gt": 170,
+   "pred": 119
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000476.jpg",
+   "gt": 130,
+   "pred": 91
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000477.jpg",
+   "gt": 95,
+   "pred": 121
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000479.jpg",
+   "gt": 104,
+   "pred": 148
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000486.jpg",
+   "gt": 494,
+   "pred": 176
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000490.jpg",
+   "gt": 95,
+   "pred": 169
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000491.jpg",
+   "gt": 104,
+   "pred": 85
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000502.jpg",
+   "gt": 104,
+   "pred": 56
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000503.jpg",
+   "gt": 163,
+   "pred": 73
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000515.jpg",
+   "gt": 97,
+   "pred": 147
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000525.jpg",
+   "gt": 55,
+   "pred": 23
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000537.jpg",
+   "gt": 54,
+   "pred": 53
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000539.jpg",
+   "gt": 84,
+   "pred": 133
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000540.jpg",
+   "gt": 96,
+   "pred": 84
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000541.jpg",
+   "gt": 50,
+   "pred": 12
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000545.jpg",
+   "gt": 42,
+   "pred": 48
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000546.jpg",
+   "gt": 49,
+   "pred": 62
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000555.jpg",
+   "gt": 85,
+   "pred": 45
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000557.jpg",
+   "gt": 100,
+   "pred": 129
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000559.jpg",
+   "gt": 81,
+   "pred": 21
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000564.jpg",
+   "gt": 34,
+   "pred": 49
+  },
+  {
+   "img": "D:/shutu/data/yolo/images/square_tube/TubeHBB00000569.jpg",
+   "gt": 22,
+   "pred": 20
+  }
+ ]
+}
