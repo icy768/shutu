@@ -3,8 +3,8 @@
 #   nohup bash tools/server_r.sh > logs/r.log 2>&1 &
 # 统一规则（与第三轮相同）：100 轮，关早停，每 5 轮存权重，tools/pick_ckpt.py 在验证集上按本类计数 MAE（640）选权重；
 # 640 与 960 推理评测；2048 版原图；NMS IoU 0.5；max_det 5000。基线是第三轮的 r100_jointB_s640（不重训）。
-# 阶段 0：RT-DETR 测速（1 轮、10% 数据），结果写 logs/rtdetr_timing.txt，供决定是否训满 100 轮（RTDETR=1 时才训）。
-# 阶段 1：两条并行（s 级模型约 10 GB）。阶段 2：RT-DETR 单独跑（RTDETR=1 时）。阶段 3：串行评测。
+# 阶段 1：两条并行（s 级模型约 10 GB）。阶段 1.5：RT-DETR 测速（1 轮、10% 数据，写 logs/rtdetr_timing.txt）。
+# 阶段 2：RT-DETR 训满 100 轮（只在 RTDETR=1 时）。阶段 3：串行评测。
 # 中途崩了重新运行即可：训练完的跳过，没训完的从 last.pt 续训；选权重/评测有结果的跳过。
 cd "$(dirname "$0")/.."
 mkdir -p logs
@@ -21,6 +21,18 @@ echo "MemAvailable ${avail} GB -> cache=$CACHE; $(cat PACKED_FROM.txt 2>/dev/nul
 python -c "import torch, ultralytics; print('torch', torch.__version__, 'ultralytics', ultralytics.__version__)"
 J=configs/server/joint.yaml
 J2=configs/server2048/joint.yaml
+
+# 预训练权重可能还在上传：/hy-tmp/weights_r.tar 的 md5 与 logs/WEIGHTS_MD5 一致后解压（含 yolo11m/yolo26s/rtdetr-l）
+need_weights() {
+  [ -f weights/yolo26s.pt ] && [ -f weights/yolo11m.pt ] && [ -f weights/rtdetr-l.pt ] && return 0
+  echo "== 等预训练权重上传 $(date +%T)"
+  while true; do
+    if [ -s logs/WEIGHTS_MD5 ] && [ -f /hy-tmp/weights_r.tar ] &&        [ "$(md5sum /hy-tmp/weights_r.tar | cut -c1-32)" = "$(cat logs/WEIGHTS_MD5)" ]; then break; fi
+    sleep 60
+  done
+  ( flock 9; [ -f weights/rtdetr-l.pt ] || tar -xf /hy-tmp/weights_r.tar -C /hy-tmp ) 9> logs/.weights.lock
+  echo "== 预训练权重就绪 $(date +%T)"
+}
 
 # train 名字 其余参数...（全部 100 轮、640、batch 8、MACO 超参数）
 train() {
@@ -56,7 +68,26 @@ pack() {
   echo "== packed $T"; ls -lh $T
 }
 
-# ---------- 阶段 0：RT-DETR 测速 ----------
+# ---------- 阶段 1：两条并行 ----------
+lane1() {
+  train r1_eca_s640 --model configs/models/yolo11s-eca.yaml --pretrained weights/yolo11s.pt --remap-head 23:26 \
+    --notes "R1 门控 ECA" && pick r1_eca_s640 || return 1
+  train r2_wiou_s640 --model s --wiou-v3 --notes "R2 WIoU v3" && pick r2_wiou_s640 || return 1
+  train r8_topk5_s640 --model s --tal-topk 5 --notes "R8 topk 5" && pick r8_topk5_s640 || return 1
+}
+lane2() {  # 先跑只要 yolo11s.pt 的，给预训练权重上传留时间
+  train r8_topk15_s640 --model s --tal-topk 15 --notes "R8 topk 15" && pick r8_topk15_s640 || return 1
+  need_weights || return 1
+  train r5_yolo26s --model weights/yolo26s.pt --notes "R5 YOLO26s（Adam）" && pick r5_yolo26s --nms-free || return 1
+  train r4_yolo11m --model m --notes "R4 YOLO11m" && pick r4_yolo11m || return 1
+}
+lane1 & PA=$!; sleep 120; lane2 & PB=$!
+wait $PA; RA=$?; wait $PB; RB=$?
+[ $RA -eq 0 ] && [ $RB -eq 0 ] || { echo "!! 阶段 1 有失败"; exit 1; }
+pack train1
+
+# ---------- 阶段 1.5：RT-DETR 测速（单独占卡） ----------
+need_weights
 if [ ! -s logs/rtdetr_timing.txt ]; then
   echo "== RT-DETR 测速 $(date +%T)"
   rm -rf runs/_rtdetr_timing
@@ -78,23 +109,6 @@ rows = [l for l in open("experiments.csv", encoding="utf-8-sig") if ",_rtdetr_ti
 open("experiments.csv", "w", encoding="utf-8-sig").write("".join(rows))
 EOF
 fi
-
-# ---------- 阶段 1：两条并行 ----------
-lane1() {
-  train r1_eca_s640 --model configs/models/yolo11s-eca.yaml --pretrained weights/yolo11s.pt --remap-head 23:26 \
-    --notes "R1 门控 ECA" && pick r1_eca_s640 || return 1
-  train r2_wiou_s640 --model s --wiou-v3 --notes "R2 WIoU v3" && pick r2_wiou_s640 || return 1
-  train r8_topk5_s640 --model s --tal-topk 5 --notes "R8 topk 5" && pick r8_topk5_s640 || return 1
-}
-lane2() {
-  train r5_yolo26s --model weights/yolo26s.pt --notes "R5 YOLO26s（Adam）" && pick r5_yolo26s --nms-free || return 1
-  train r8_topk15_s640 --model s --tal-topk 15 --notes "R8 topk 15" && pick r8_topk15_s640 || return 1
-  train r4_yolo11m --model m --notes "R4 YOLO11m" && pick r4_yolo11m || return 1
-}
-lane1 & PA=$!; sleep 120; lane2 & PB=$!
-wait $PA; RA=$?; wait $PB; RB=$?
-[ $RA -eq 0 ] && [ $RB -eq 0 ] || { echo "!! 阶段 1 有失败"; exit 1; }
-pack train1
 
 # ---------- 阶段 2：RT-DETR（单独占卡）----------
 if [ "$RTDETR" = "1" ]; then
