@@ -1,5 +1,5 @@
 #!/bin/bash
-# R4b：YOLOv8s 对比（MACO 原文的计数基线是 YOLOv8）。排在 tools/server_r.sh（RT-DETR）之后跑。
+# R4b：YOLOv8s 对比（MACO 原文的计数基线是 YOLOv8）。排在 tools/server_r6.sh（RT-DETR）之后跑。
 #   nohup bash tools/server_v8.sh > logs/v8.log 2>&1 &
 # 规则同第三轮：100 轮，关早停，每 5 轮存权重，验证集本类计数 MAE（640）选权重；640 与 960 推理评测。
 cd "$(dirname "$0")/.."
@@ -9,9 +9,9 @@ N=r4b_yolov8s
 J=configs/server/joint.yaml
 J2=configs/server2048/joint.yaml
 
-echo "== 等 server_r.sh（RT-DETR）结束 $(date +%T)"
-while pgrep -f "tools/server_[r].sh" >/dev/null; do sleep 60; done
-grep -q "ALL DONE" logs/r.log || echo "!! 注意：server_r.sh 没有正常结束（logs/r.log 无 ALL DONE），仍继续跑 YOLOv8s"
+echo "== 等 server_r6.sh（RT-DETR）结束 $(date +%T)"
+while pgrep -f "tools/server_r[6].sh" >/dev/null; do sleep 60; done
+grep -q "ALL DONE" logs/r6.log || echo "!! 注意：server_r6.sh 没有正常结束（logs/r6.log 无 ALL DONE），仍继续跑 YOLOv8s"
 [ -f weights/yolov8s.pt ] || { echo "!! 缺 weights/yolov8s.pt"; exit 1; }
 
 avail=$(awk '/MemAvailable/ {print int($2/1048576)}' /proc/meminfo)
