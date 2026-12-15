@@ -10,3 +10,11 @@
 2026-12-14,e2_masked_s640,d486c4d+iouwait(pack),B(per-material),joint.yaml,yolo11s,Adam lr0=0.0001,640,8,41,0,0.8238,0.6192,11,0.36,12.56,,E2 主实验；同材料mosaic+类别屏蔽损失
 2026-12-14,e1_steel_pipe_s640,d486c4d+iouwait(pack),A(single_cls),steel_pipe.yaml,yolo11s,Adam lr0=0.0001,640,8,97,0,0.9642,0.6974,67,0.3,12.03,,E1 单材料：steel_pipe
 2026-12-14,e1_square_tube_s640,d486c4d+iouwait(pack),A(single_cls),square_tube.yaml,yolo11s,Adam lr0=0.0001,640,8,100,0,0.9862,0.7725,89,0.19,8.66,,E1 单材料：square_tube
+2026-12-14,r100_jointB_s640,e47f38a(pack),B(per-material),joint.yaml,yolo11s,Adam lr0=0.0001,640,8,100,0,0.9748,0.7342,86,0.83,9.76,,100 轮基线（关早停、统一选权重规则）
+2026-12-14,r100_single_rebar_s640,e47f38a(pack),A(single_cls),rebar.yaml,yolo11s,Adam lr0=0.0001,640,8,100,0,0.9749,0.7325,84,0.33,6.24,,单材料 rebar，100 轮
+2026-12-14,r100_single_steel_pipe_s640,e47f38a(pack),A(single_cls),steel_pipe.yaml,yolo11s,Adam lr0=0.0001,640,8,100,0,0.9692,0.6989,98,0.35,11.72,,单材料 steel_pipe，100 轮
+2026-12-14,r200_jointB_s640,e47f38a(pack),B(per-material),joint.yaml,yolo11s,Adam lr0=0.0001,640,8,200,0,0.9753,0.739,120,1.58,10.93,,200 轮试探
+2026-12-14,r100_single_square_tube_s640,e47f38a(pack),A(single_cls),square_tube.yaml,yolo11s,Adam lr0=0.0001,640,8,100,0,0.9863,0.7694,89,0.19,8.3,,单材料 square_tube，100 轮
+2026-12-14,e3_samemat_e100,e47f38a(pack),B(per-material),joint.yaml,yolo11s,Adam lr0=0.0001,640,8,100,0,0.9741,0.7327,78,0.82,12.3,,对照：同材料 mosaic；同材料mosaic
+2026-12-14,e3_maskedv2_e100,e47f38a(pack),B(per-material),joint.yaml,yolo11s,Adam lr0=0.0001,640,8,100,0,0.9677,0.7303,81,0.82,12.3,,修正版屏蔽损失；同材料mosaic+类别屏蔽损失v2（只屏蔽背景）
+2026-12-15,r200_p2_s640,e47f38a(pack),B(per-material),joint.yaml,yolo11s-p2,Adam lr0=0.0001,640,8,200,0,0.9753,0.7272,184,1.99,23.22,,P2 复测 200 轮；yolo11s.pt 初始化，迁移 297/593 项

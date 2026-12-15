@@ -74,6 +74,8 @@ def main():
     ap.add_argument("--masked-cls", action="store_true", help="E2：类别屏蔽损失，每张图只在本材料通道算分类损失")
     ap.add_argument("--masked-cls-v2", action="store_true",
                     help="E3：修正版类别屏蔽损失，只在背景锚点屏蔽别类通道（见 src/masked_cls.py）")
+    ap.add_argument("--wiou-v3", action="store_true", help="R2：回归损失的 IoU 项改用 WIoU v3（src/wiou.py）")
+    ap.add_argument("--tal-topk", type=int, default=0, help="R8：TaskAlignedAssigner 的 topk（Ultralytics 默认 10；0 = 不改）")
     ap.add_argument("--save-period", type=int, default=-1, help="每隔几轮另存 epochN.pt（N 从 0 开始），-1 不存")
     ap.add_argument("--notes", default="")
     ap.add_argument("--resume", action="store_true")
@@ -91,6 +93,20 @@ def main():
             enable_masked_cls_v2()
         tag = "同材料mosaic" + ("+类别屏蔽损失v1" if a.masked_cls else "") + ("+类别屏蔽损失v2（只屏蔽背景）" if a.masked_cls_v2 else "")
         a.notes = f"{a.notes}；{tag}".lstrip("；")
+    if a.wiou_v3:
+        from wiou import enable_wiou_v3
+        enable_wiou_v3()
+        a.notes = f"{a.notes}；WIoU v3".lstrip("；")
+    if a.tal_topk:
+        from ultralytics.utils.loss import v8DetectionLoss
+        _init = v8DetectionLoss.__init__
+
+        def _init_topk(self, model, tal_topk=10, tal_topk2=None):
+            _init(self, model, tal_topk=a.tal_topk, tal_topk2=tal_topk2)
+            print(f"[R8] TaskAlignedAssigner topk = {self.assigner.topk}", flush=True)
+
+        v8DetectionLoss.__init__ = _init_topk
+        a.notes = f"{a.notes}；TAL topk {a.tal_topk}".lstrip("；")
     if a.patience < a.epochs:
         a.notes = f"{a.notes}；早停 patience {a.patience}".lstrip("；")
 
